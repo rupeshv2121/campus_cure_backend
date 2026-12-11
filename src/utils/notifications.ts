@@ -1,6 +1,9 @@
 import { NotificationType } from "@prisma/client";
 import { prisma } from "../config/database.js";
 import { queueNotificationEmail } from "../services/email/notificationEmail.js";
+import { triggerEmailDrainInBackground } from "../services/email/outbox.js";
+import { queueNotificationPush } from "../services/notify/push.js";
+import { queueNotificationTelegram } from "../services/notify/telegram.js";
 
 export interface CreateNotificationParams {
   userId: string;
@@ -37,6 +40,23 @@ export async function createNotification(params: CreateNotificationParams) {
       email,
     });
 
+    // CC-41 push and CC-42 Telegram: every other channel the user turned
+    // on. Each is independent of email and of the others, and none throws.
+    const pushed = await queueNotificationPush({
+      notificationId: result.id,
+      userId: notification.userId,
+      type: notification.type,
+      title: notification.title,
+      message: notification.message,
+    });
+    const telegrammed = await queueNotificationTelegram({
+      notificationId: result.id,
+      userId: notification.userId,
+      title: notification.title,
+      message: notification.message,
+    });
+    if (pushed || telegrammed) triggerEmailDrainInBackground();
+
     return result;
   } catch (error) {
     console.error("Error creating notification:", error);
@@ -46,15 +66,11 @@ export async function createNotification(params: CreateNotificationParams) {
 
 export async function getUserNotifications(userId: string, limit = 20) {
   try {
-    console.log(`Fetching notifications for user: ${userId}, limit: ${limit}`);
     const notifications = await prisma.notification.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
       take: limit,
     });
-    console.log(
-      `Found ${notifications.length} notifications for user ${userId}`,
-    );
     return notifications;
   } catch (error) {
     console.error("Error fetching notifications:", error);
@@ -87,14 +103,12 @@ export async function markAllNotificationsAsRead(userId: string) {
 
 export async function getUnreadNotificationCount(userId: string) {
   try {
-    console.log(`Getting unread count for user: ${userId}`);
     const count = await prisma.notification.count({
       where: {
         userId,
         read: false,
       },
     });
-    console.log(`User ${userId} has ${count} unread notifications`);
     return count;
   } catch (error) {
     console.error("Error getting unread count:", error);

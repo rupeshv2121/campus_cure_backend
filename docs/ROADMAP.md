@@ -1,6 +1,6 @@
 # CampusCure Roadmap
 
-**Last updated:** 2026-09-21
+**Last updated:** 2026-10-02
 
 Every planned feature, in dependency order, with its branch. Feature IDs (`CC-NN`) are permanent and
 never reused. Effort is in ideal working days for one developer.
@@ -14,13 +14,19 @@ never reused. Effort is in ideal working days for one developer.
 | Frontend | React 18 + Vite + shadcn/Radix + antd + TanStack Query, ~10.4k lines |
 | Deploy | Vercel serverless (`campus_cure_backend/api/index.ts`) |
 | Shipped | 4 roles, doubts/answers/upvotes/moderation, complaints w/ escalation + feedback, in-app notifications, face login |
-| Missing | file storage, email, rate limiting, tests, audit log, observability |
+| Missing (as of 2026-10-04) | Hindi beyond the complaint journey (CC-71), service extraction (CC-72 stage 2); see the spec index for what needs keys or a manual check |
 
 ## Architecture decisions
 
 AI providers are **HuggingFace Inference** (embeddings), **Groq** (fast generation, tool calling),
 and **Mistral** (fallback generation + vision). All hosted — nothing extra to deploy, Vercel
 serverless stays viable. See [ADR-0001](adr/0001-ai-provider-strategy.md).
+
+> **Provider status, verified live 2026-10-02.** HuggingFace 200 (384-dim vectors). Groq 200 on
+> both keys. Mistral is still **429 on every completion**, but nothing depends on it any more:
+> `GROQ_API_KEY2` (a separate Groq project) is now the generation fallback for CC-12 and CC-15, and
+> CC-50 runs on Groq's `qwen/qwen3.8-27b`, which turned out to accept images. See
+> [CC-50](specs/CC-50-image-doubts.md#provider-change-2026-10-02).
 
 Vector storage is **pgvector inside the existing Supabase Postgres**, not FAISS/Chroma/Pinecone.
 See [ADR-0002](adr/0002-vector-storage.md).
@@ -190,9 +196,14 @@ Everything drains through the CC-03 outbox.
 
 | ID | Feature | Repos | Branch | Est | Depends |
 |---|---|---|---|---|---|
-| CC-50 | Image-based doubt submission — Pixtral vision, no OCR step | both | `feat/CC-50-image-doubts` | 3 | CC-02, CC-10 |
+| CC-50 | Image-based doubt submission — Mistral vision, no OCR step | both | `feat/CC-50-image-doubts` | 3 | CC-02, CC-10 |
 
 **Phase total: ~3 days**
+
+**Implemented 2026-09-23; live on Groq since 2026-10-02.** The model named here changed twice.
+Pixtral no longer exists, and vision now runs on Groq's `qwen/qwen3.8-27b`, with Mistral's
+`mistral-medium-latest` as an optional fallback. List the catalogue rather than trusting any
+written-down id.
 
 Replaces the original OCR phase. Classical OCR (Tesseract) fails badly on handwriting and cannot
 represent diagrams or equations at all. A vision model reads the handwriting *and* understands the
@@ -322,6 +333,20 @@ they conflict, and resolving it after both have applied locally is genuinely pai
 
 ---
 
+## Remaining (as of 2026-10-04)
+
+Every feature in the phases above has been built. What is left:
+
+| Item | Kind | Notes |
+|---|---|---|
+| CC-71 Hindi for the remaining screens | Build | Doubt community, dashboards, profile, admin. Same mechanical pass as the complaint screens |
+| CC-71 Hindi for server-generated text | Build | Notification, email, push and error text is written in English by the backend; needs a stored language per user |
+| CC-72: read-only handlers into query services | Refactor (optional) | `getDoubtById` (duplicated for faculty), dashboards, analytics |
+| Email to every user (CC-40, CC-63) | Needs a domain | Without one, Resend only delivers to the account owner. See [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §2 |
+| Error tracking (CC-05) | Needs Sentry DSNs | Built and dormant |
+| Telegram (CC-42) | Needs 3 Vercel variables | Bot and webhook set up; see [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §4 |
+| Real-device checks | Manual | [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §5 |
+
 ## Spec index
 
 | ID | Spec | Status |
@@ -337,8 +362,8 @@ they conflict, and resolving it after both have applied locally is genuinely pai
 | CC-13 | [Duplicate complaint detection](specs/CC-13-complaint-dedup.md) | **Shipped** 2026-09-20 — complete (13/13) |
 | CC-14 | [Structured complaint intake](specs/CC-14-complaint-intake.md) | **Shipped** 2026-09-20 — complete |
 | CC-15 | [Tool-calling chatbot](specs/CC-15-chatbot.md) | **Shipped** 2026-09-20 — complete |
-| CC-23 | [Rich text editor](specs/CC-23-rich-text.md) | **Implemented** 2026-09-21 — migration applied; images pending CC-02 |
-| CC-24 | [Doubt & answer attachments](specs/CC-24-doubt-attachments.md) | **Implemented** 2026-09-21 — inert until CC-02 has a bucket |
+| CC-23 | [Rich text editor](specs/CC-23-rich-text.md) | **Implemented** 2026-09-21 — inline images added 2026-10-02; edit-path XSS fixed |
+| CC-24 | [Doubt & answer attachments](specs/CC-24-doubt-attachments.md) | **Live** 2026-10-02 — bucket verified; manual upload check outstanding |
 | CC-42 | [Telegram notifications](specs/CC-42-telegram.md) | **Implemented** 2026-09-21 — migration applied; needs a bot token |
 | CC-25 | [Reputation & badges](specs/CC-25-reputation.md) | **Shipped** 2026-09-21 — backend and frontend |
 | CC-64 | [DPDP compliance](specs/CC-64-dpdp.md) | **Implemented** 2026-09-21 — migration applied |
@@ -347,7 +372,18 @@ they conflict, and resolving it after both have applied locally is genuinely pai
 | CC-60 | [Face login hardening](specs/CC-60-face-hardening.md) | **Implemented** 2026-09-21 — templates encrypted, 1:N endpoint deleted |
 | CC-40 | [Email notifications](specs/CC-40-email-notifications.md) | **Implemented** 2026-09-21 — migration applied |
 | CC-03 | [Email infrastructure](specs/CC-03-email-infra.md) | **Implemented** 2026-09-21 — migration applied; needs a verified domain |
-| CC-02 | [File storage layer](specs/CC-02-file-storage.md) | **Dormant** 2026-09-21 — code complete, off pending Supabase dashboard access |
+| CC-02 | [File storage layer](specs/CC-02-file-storage.md) | **Live** 2026-09-22 — bucket `campuscure-attachments` created, private, credentials set |
+| CC-50 | [Image-based doubt submission](specs/CC-50-image-doubts.md) | **Live** 2026-10-02 — on Groq vision (`GROQ_API_KEY2`); in-browser check outstanding |
+| CC-05 | [Observability](specs/CC-05-observability.md) | **Implemented** 2026-09-23 — logging, request ids and error handling live; Sentry dormant until a DSN is set |
+| CC-30 | [Complaint photo evidence](specs/CC-30-complaint-evidence.md) | **Implemented** 2026-09-23 — before/after evidence, EXIF stripped client-side; one manual check outstanding |
+| CC-27 | [Staff directory](specs/CC-27-staff-directory.md) | **Implemented** 2026-09-23 — non-teaching staff are routable, opt-in directory; migration applied (verified 2026-10-02) |
+| CC-26 | [Faculty performance stats](specs/CC-26-faculty-stats.md) | **Implemented** 2026-10-02 — private to self + admin; verified live |
+| CC-62 | [Two-step verification (TOTP)](specs/CC-62-totp-2fa.md) | **Implemented** 2026-10-04 — migration applied; verified live; needs `MFA_ENCRYPTION_KEY` in Vercel |
+| CC-63 | [Email sign-in codes](specs/CC-63-email-otp.md) | **Implemented** 2026-10-04 — dormant until a domain is verified and `EMAIL_REDIRECT_TO` cleared |
+| CC-41 | [Browser push notifications](specs/CC-41-web-push.md) | **Implemented** 2026-10-04 — migration applied; server path verified live; needs VAPID keys in Vercel |
+| CC-70 | [Installable app + offline reading](specs/CC-70-pwa.md) | **Implemented** 2026-10-04 — build verified; device check outstanding |
+| CC-71 | [Hindi (i18n)](specs/CC-71-i18n.md) | **Implemented** 2026-10-04 — complaint journey in Hindi; other screens still English |
+| CC-72 | [Controller split](specs/CC-72-controller-split.md) | **Stages 1 and 2 done** 2026-10-04 — split by area; complaint and answer workflows moved into services; answer moderation route fixed |
 | CC-20 | [Doubt tags](specs/CC-20-tags.md) | **Shipped** 2026-09-21 — migration applied |
 | CC-21 | [Doubt bookmarks](specs/CC-21-bookmarks.md) | **Shipped** 2026-09-21 — migration applied |
 | CC-22 | [Code syntax highlighting](specs/CC-22-code-highlighting.md) | **Shipped** 2026-09-21 |

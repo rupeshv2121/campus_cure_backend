@@ -4,7 +4,6 @@ import {
   approveUser,
   getAuditLog,
   assignComplaint,
-  createAdminProfile,
   getAdminProfile,
   getAllComplaints,
   getComplaintDuplicateClusters,
@@ -12,6 +11,7 @@ import {
   getAllUsers,
   getAnalytics,
   getApprovedFaculty,
+  getAssignmentCandidates,
   getDashboardStats,
   getEscalatedComplaints,
   getPendingAdmins,
@@ -30,8 +30,36 @@ import {
   updateUserApprovalStatus,
 } from "../controllers/adminController.js";
 import { authenticate, authorize } from "../middleware/auth.js";
+import { adminResetTwoFactor } from "../controllers/mfaController.js";
+import {
+  getFacultyStatsForUser,
+  getFacultyStatsOverview,
+} from "../controllers/facultyStatsController.js";
 
 const router = Router();
+
+// CC-62: lockout recovery. SUPER_ADMIN only - see the handler.
+router.post(
+  "/users/:userId/2fa/reset",
+  authenticate,
+  authorize(Role.SUPER_ADMIN),
+  adminResetTwoFactor,
+);
+
+// CC-26: faculty performance statistics. Admin oversight only - there is no
+// route that shows a named faculty member's numbers to anyone else.
+router.get(
+  "/faculty/stats",
+  authenticate,
+  authorize(Role.ADMIN, Role.SUPER_ADMIN),
+  getFacultyStatsOverview,
+);
+router.get(
+  "/faculty/:id/stats",
+  authenticate,
+  authorize(Role.ADMIN, Role.SUPER_ADMIN),
+  getFacultyStatsForUser,
+);
 
 // CC-13: likely-duplicate clusters among open complaints. Read-only.
 router.get(
@@ -57,8 +85,23 @@ router.get(
   getPendingFaculty,
 );
 
-// 3. Create Admin Profile
-router.post("/", createAdminProfile);
+// CC-01 follow-up (2026-09-23): the unauthenticated `POST /` profile-creation
+// route that lived here has been REMOVED.
+//
+// It was dead code. `authController.register` creates the matching profile
+// itself for every role, so this endpoint's own "profile already exists" check
+// rejected every real call - the frontend never invoked it.
+//
+// It was also the wrong kind of dead code: unauthenticated, taking `userId`
+// from the request body, and writing permission fields straight from that body.
+// Registration creates the user and the profile in two separate awaited steps
+// rather than one transaction, so a failure in between leaves a PENDING
+// privileged user with no profile - exactly the window in which this endpoint
+// would have let an unauthenticated caller choose that user's permissions.
+//
+// Profiles are created at registration and edited through the authenticated
+// update routes below.
+
 
 // 4. Get Admin Profile
 router.get(
@@ -154,7 +197,6 @@ router.get(
   authenticate,
   authorize(Role.ADMIN, Role.SUPER_ADMIN),
   getAllComplaints,
-  getComplaintDuplicateClusters,
 );
 
 // 16. Get Approved Faculty (Admin)
@@ -249,6 +291,16 @@ router.get(
   authenticate,
   authorize(Role.SUPER_ADMIN),
   getAuditLog,
+);
+
+// CC-27: ranked candidates for one complaint. Registered on its own path
+// rather than replacing getApprovedFaculty, which other screens still use for
+// plain "list the faculty" purposes.
+router.get(
+  "/complaints/:complaintId/candidates",
+  authenticate,
+  authorize(Role.ADMIN, Role.SUPER_ADMIN),
+  getAssignmentCandidates,
 );
 
 export default router;

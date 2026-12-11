@@ -207,9 +207,80 @@ export const GROQ_API_KEY = process.env.GROQ_API_KEY?.trim() || undefined;
 export const GROQ_MODEL =
   process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b";
 
+/**
+ * A second Groq key, from a separate Groq project.
+ *
+ * Replaces Mistral as the generation fallback (Mistral's account has had no
+ * inference quota since 2026-09-23), and is the vision key: on 2026-10-02 the
+ * primary key's project blocked `qwen/qwen3.8-27b` with a 403
+ * (`model_permission_blocked_project`) while this one could call it.
+ */
+export const GROQ_API_KEY2 = process.env.GROQ_API_KEY2?.trim() || undefined;
+
 export const MISTRAL_API_KEY = process.env.MISTRAL_API_KEY?.trim() || undefined;
 export const MISTRAL_MODEL =
   process.env.MISTRAL_MODEL?.trim() || "mistral-small-latest";
+
+/* --- Vision (CC-50). Separate from the text models on purpose. --- */
+
+/**
+ * The Groq model that reads images. Primary vision provider.
+ *
+ * Checked live on 2026-10-02: the only multimodal model in the Groq catalogue
+ * on our keys. It transcribed a test question exactly, LaTeX and all, in about
+ * half a second. Free tier allows 7,000 input tokens a minute and one photo
+ * costs ~2,300, so expect roughly three image doubts a minute per project.
+ *   curl -H "Authorization: Bearer $GROQ_API_KEY2" https://api.groq.com/openai/v1/models
+ */
+export const GROQ_VISION_MODEL =
+  process.env.GROQ_VISION_MODEL?.trim() || "qwen/qwen3.8-27b";
+
+/**
+ * The key vision calls use. Prefers GROQ_API_KEY2, the project that can call
+ * the vision model; see GROQ_API_KEY2.
+ */
+export const GROQ_VISION_API_KEY = GROQ_API_KEY2 ?? GROQ_API_KEY;
+
+/**
+ * The Mistral model that reads images. Vision fallback, used only when
+ * MISTRAL_API_KEY is set.
+ *
+ * Kept as its own variable rather than reusing MISTRAL_MODEL because the two
+ * are tuned against different costs: the text model is picked for cheap, fast
+ * generation, while a transcription that misreads one character produces a
+ * question nobody can answer. Vision is worth the larger model.
+ *
+ * Checked live on 2026-09-23: `mistral-medium-latest` reports vision support.
+ * The roadmap named Pixtral, which no longer appears in the catalogue at all —
+ * so list the models rather than trusting any written-down id:
+ *   curl -H "Authorization: Bearer $MISTRAL_API_KEY" https://api.mistral.ai/v1/models
+ */
+export const MISTRAL_VISION_MODEL =
+  process.env.MISTRAL_VISION_MODEL?.trim() || "mistral-medium-latest";
+
+/**
+ * Whether image understanding is available at all.
+ *
+ * Its own switch rather than a branch inside AI_ENABLED, because image doubts
+ * can be unavailable while chat, drafts and search are all perfectly healthy —
+ * the vision model is a different model, often on a different key.
+ */
+export const VISION_ENABLED =
+  process.env.VISION_ENABLED?.trim().toLowerCase() === "false"
+    ? false
+    : Boolean(AI_ENABLED && (GROQ_VISION_API_KEY || MISTRAL_API_KEY));
+
+/**
+ * Cap on the image handed to the vision model, in bytes.
+ *
+ * Distinct from ATTACHMENT_MAX_BYTES, which governs what may be stored. This
+ * governs what may be sent to a metered third party, and base64 inflates the
+ * payload by about a third on the way out. 3 MB because Groq rejects base64
+ * images over 4 MB, which is where a 3 MB file lands once encoded.
+ */
+export const VISION_MAX_IMAGE_BYTES = Number(
+  process.env.VISION_MAX_IMAGE_BYTES ?? 3 * 1024 * 1024,
+);
 
 /**
  * Hours a doubt must go unanswered before an AI draft is generated.
@@ -236,6 +307,64 @@ export const GROUNDING_SIMILARITY_THRESHOLD = Number(
 
 /** Set by Vercel Cron, which sends it as `Authorization: Bearer <secret>`. */
 export const CRON_SECRET = process.env.CRON_SECRET?.trim() || undefined;
+
+/* ------------------------------------------------------------------ *
+ * Observability (CC-05)
+ *
+ * Optional, like every other integration here. With no DSN the app logs to
+ * stdout and nothing is reported anywhere - which is exactly what a local
+ * checkout wants, and is a degradation rather than a failure.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Sentry DSN.
+ *
+ * NOTE the name. An earlier `.env` carried `SENTRY_DSN_API_KEY`, which is not
+ * a thing Sentry issues - a DSN is a URL that already embeds the public key,
+ * and it is not a secret in the way an API key is (it ships in browser
+ * bundles by design). The variable is named for what it holds.
+ */
+export const SENTRY_DSN = process.env.SENTRY_DSN?.trim() || undefined;
+
+/**
+ * Which deployment errors are tagged with. Without this every environment
+ * reports into one undifferentiated stream and "is this happening in
+ * production?" stops being answerable.
+ */
+export const SENTRY_ENVIRONMENT =
+  process.env.SENTRY_ENVIRONMENT?.trim() || NODE_ENV;
+
+/** Defaults on when a DSN is present; "false" always wins. */
+export const SENTRY_ENABLED =
+  process.env.SENTRY_ENABLED?.trim().toLowerCase() === "false"
+    ? false
+    : Boolean(SENTRY_DSN);
+
+/**
+ * Milliseconds to wait for Sentry before answering the request.
+ *
+ * A Vercel lambda freezes the moment the response is sent, so a fire-and-
+ * forget report is a report that usually does not arrive. The send is
+ * therefore awaited - but bounded, because an error page that hangs for ten
+ * seconds is worse than an error that goes unreported.
+ */
+export const SENTRY_TIMEOUT_MS = Number(process.env.SENTRY_TIMEOUT_MS ?? 2000);
+
+/** One of: debug, info, warn, error, silent. */
+export const LOG_LEVEL = process.env.LOG_LEVEL?.trim().toLowerCase() || "info";
+
+/**
+ * Whether request logs are emitted as JSON.
+ *
+ * On by default in production, where something is parsing them, and off
+ * locally, where a human is reading them.
+ */
+export const LOG_JSON =
+  process.env.LOG_JSON?.trim().toLowerCase() === "true"
+    ? true
+    : process.env.LOG_JSON?.trim().toLowerCase() === "false"
+      ? false
+      : IS_PRODUCTION;
 
 /* ------------------------------------------------------------------ *
  * Email (CC-03)
@@ -316,6 +445,34 @@ export const TELEGRAM_WEBHOOK_SECRET =
   process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || undefined;
 
 export const TELEGRAM_ENABLED = Boolean(TELEGRAM_BOT_TOKEN);
+
+/* --- Web push (CC-41). --- */
+
+/**
+ * VAPID keys identify this server to the browsers' push services. Generate a
+ * pair once with `npx web-push generate-vapid-keys` and never rotate casually:
+ * a new pair orphans every existing subscription, because each browser
+ * subscribed against the old public key.
+ *
+ * The PUBLIC key is public by design - the frontend needs it to subscribe.
+ */
+export const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY?.trim() || undefined;
+export const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY?.trim() || undefined;
+
+/**
+ * Contact for the push services if this server misbehaves: a mailto: or an
+ * https: URL. Sent with every push, so a site URL is preferable to a person's
+ * address.
+ */
+export const VAPID_SUBJECT =
+  process.env.VAPID_SUBJECT?.trim() || "https://campus-cure-frontend.vercel.app";
+
+export const PUSH_ENABLED = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
+
+/** Devices one user may register. Bounds the fan-out per notification. */
+export const PUSH_MAX_SUBSCRIPTIONS_PER_USER = Number(
+  process.env.PUSH_MAX_SUBSCRIPTIONS_PER_USER ?? 10,
+);
 
 export const TELEGRAM_LINK_TTL_MINUTES = Number(
   process.env.TELEGRAM_LINK_TTL_MINUTES ?? 15,
@@ -485,6 +642,56 @@ export const FACE_CHALLENGE_TTL_SECONDS = Number(
 /** Verifies allowed per challenge before it is dead. */
 export const FACE_MAX_ATTEMPTS = Number(process.env.FACE_MAX_ATTEMPTS ?? 3);
 
+/* --- Two-factor authentication (CC-62) and email login codes (CC-63). --- */
+
+/**
+ * Key for TOTP secrets at rest (AES-256-GCM) and for keying email-code hashes.
+ *
+ * Separate from FACE_ENCRYPTION_KEY: rotating one must not invalidate the
+ * other, and a leak of one should not unlock both. Absent => 2FA and email
+ * codes are off, and the routes answer 503. Generate:
+ *   openssl rand -base64 32
+ */
+export const MFA_ENCRYPTION_KEY =
+  process.env.MFA_ENCRYPTION_KEY?.trim() || undefined;
+
+export const TOTP_ENABLED = Boolean(MFA_ENCRYPTION_KEY);
+
+/** Shown as the account's heading in the authenticator app. */
+export const TOTP_ISSUER = process.env.TOTP_ISSUER?.trim() || "CampusCure";
+
+/** How long a half-finished login waits for the TOTP code. */
+export const MFA_CHALLENGE_TTL_SECONDS = Number(
+  process.env.MFA_CHALLENGE_TTL_SECONDS ?? 300,
+);
+
+/**
+ * Wrong codes allowed per challenge. A six-digit code with a +-1 step window
+ * has three valid values in a million; five tries is a 1-in-67,000 guess.
+ */
+export const MFA_MAX_ATTEMPTS = Number(process.env.MFA_MAX_ATTEMPTS ?? 5);
+
+/**
+ * Email login codes (CC-63).
+ *
+ * OFF WHILE EMAIL_REDIRECT_TO IS SET, and that is a security rule, not a
+ * convenience. The redirect sends every email to one inbox - so with it on,
+ * that inbox would receive every user's login code and could sign in as
+ * anyone.
+ */
+export const EMAIL_LOGIN_ENABLED =
+  process.env.EMAIL_LOGIN_ENABLED?.trim().toLowerCase() === "false"
+    ? false
+    : Boolean(EMAIL_ENABLED && !EMAIL_REDIRECT_TO && MFA_ENCRYPTION_KEY);
+
+export const EMAIL_LOGIN_TTL_SECONDS = Number(
+  process.env.EMAIL_LOGIN_TTL_SECONDS ?? 600,
+);
+
+export const EMAIL_LOGIN_MAX_ATTEMPTS = Number(
+  process.env.EMAIL_LOGIN_MAX_ATTEMPTS ?? 5,
+);
+
 /** Samples the client must submit, from separate moments. */
 export const FACE_REQUIRED_SAMPLES = Number(
   process.env.FACE_REQUIRED_SAMPLES ?? 3,
@@ -605,4 +812,24 @@ if (
 
 if (!Number.isInteger(EMBEDDING_DIMENSIONS) || EMBEDDING_DIMENSIONS <= 0) {
   fatal(`EMBEDDING_DIMENSIONS must be a positive integer.`);
+}
+
+if (!Number.isInteger(VISION_MAX_IMAGE_BYTES) || VISION_MAX_IMAGE_BYTES <= 0) {
+  fatal("VISION_MAX_IMAGE_BYTES must be a positive integer.");
+}
+
+if (!["debug", "info", "warn", "error", "silent"].includes(LOG_LEVEL)) {
+  fatal(
+    `LOG_LEVEL must be one of: debug, info, warn, error, silent (got "${LOG_LEVEL}").`,
+  );
+}
+
+// A DSN that is not a URL is a copy-paste accident, and the symptom otherwise
+// is silence - errors simply never appear, with nothing to explain why.
+if (SENTRY_DSN && !/^https:\/\/[^@]+@[^/]+\/\d+$/.test(SENTRY_DSN)) {
+  fatal(
+    "SENTRY_DSN does not look like a Sentry DSN. Expected the form " +
+      "https://<key>@<host>/<project-id>, copied from Sentry under " +
+      "Settings -> Projects -> Client Keys.",
+  );
 }

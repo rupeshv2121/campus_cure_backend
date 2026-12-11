@@ -41,12 +41,33 @@ const ROUTES: RouteCase[] = [
   { method: "get", path: "/api/students/me", allow: ["STUDENT"] },
   // CC-14: intake parsing costs provider quota, so it is students only.
   { method: "post", path: "/api/students/complaints/parse", allow: ["STUDENT"] },
+  // CC-50: same reasoning as CC-14, and more so - a vision call is the most
+  // expensive request in the API. Students only.
+  {
+    method: "post",
+    path: "/api/students/doubts/from-image",
+    allow: ["STUDENT"],
+  },
   {
     method: "get",
     path: "/api/students/settings/posting",
     allow: ["STUDENT", "FACULTY"],
   },
   { method: "get", path: "/api/faculty/me", allow: ["FACULTY"] },
+  // CC-26: performance statistics are private to the person and to admins.
+  // A student or another role reaching these is the failure this feature is
+  // designed around, so each guard is asserted rather than inferred.
+  { method: "get", path: "/api/faculty/me/stats", allow: ["FACULTY"] },
+  {
+    method: "get",
+    path: "/api/admin/faculty/stats",
+    allow: ["ADMIN", "SUPER_ADMIN"],
+  },
+  {
+    method: "get",
+    path: "/api/admin/faculty/x/stats",
+    allow: ["ADMIN", "SUPER_ADMIN"],
+  },
   // CC-12: AI answer drafts must never be reachable by a student or an admin.
   { method: "get", path: "/api/faculty/doubts/x/draft", allow: ["FACULTY"] },
   {
@@ -98,6 +119,26 @@ const ROUTES: RouteCase[] = [
     path: "/api/me/erase",
     allow: ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"],
   },
+  // CC-62: every signed-in role manages its own 2FA...
+  {
+    method: "get",
+    path: "/api/auth/2fa",
+    allow: ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"],
+  },
+  // ...but only SUPER_ADMIN may reset someone else's. An ADMIN who could strip
+  // a fellow admin's second factor would be a privilege escalation (CC-01c).
+  {
+    method: "post",
+    path: "/api/admin/users/x/2fa/reset",
+    allow: ["SUPER_ADMIN"],
+  },
+  // CC-41: every signed-in role can receive notifications, so every role can
+  // register a browser for them.
+  {
+    method: "post",
+    path: "/api/notifications/push/subscribe",
+    allow: ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"],
+  },
   // CC-61: the audit trail is SUPER_ADMIN only. Most entries are about ADMIN
   // behaviour, and a trail the audited party can read is one they can learn to
   // work around - so ADMIN is excluded deliberately, not by oversight.
@@ -142,6 +183,21 @@ const ROUTES: RouteCase[] = [
     method: "get",
     path: "/api/attachments/some-id",
     allow: ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"],
+  },
+  // CC-27: every authenticated role, deliberately. The point of the directory
+  // is that a student with a flooded bathroom can find the plumber - so a
+  // guard narrower than this would defeat the feature. Authenticated, though:
+  // unauthenticated it would be a scraper's list of staff names and numbers.
+  {
+    method: "get",
+    path: "/api/staff/directory",
+    allow: ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"],
+  },
+  // CC-27: assignment is an admin action, so the ranked candidate list is too.
+  {
+    method: "get",
+    path: "/api/admin/complaints/some-id/candidates",
+    allow: ["ADMIN", "SUPER_ADMIN"],
   },
 ];
 
