@@ -108,12 +108,24 @@ export const assignComplaint = async (input: {
       title: true,
       status: true,
       handledBySuperAdmin: true,
+      studentRejectionMessage: true,
+      rejectionHistory: true,
       raisedById: true,
       priority: true,
       assignedTo: { select: { id: true, name: true } },
     },
   });
   if (!complaint) throw new ComplaintError("Complaint not found", 404);
+  const wasRejectedByStudent =
+    Boolean(complaint.studentRejectionMessage) ||
+    (Array.isArray(complaint.rejectionHistory) &&
+      complaint.rejectionHistory.length > 0);
+  if (wasRejectedByStudent && assigner.role !== Role.SUPER_ADMIN) {
+    throw new ComplaintError(
+      "Student-rejected complaints must be reassigned by a Super Admin",
+      403,
+    );
+  }
   if (
     complaint.status === ComplaintStatus.ESCALATED_TO_SUPERADMIN ||
     (assigner.role === Role.ADMIN && complaint.handledBySuperAdmin)

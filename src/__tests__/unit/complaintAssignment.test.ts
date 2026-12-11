@@ -113,6 +113,40 @@ describe("assignComplaint", () => {
     });
     expect(db.prisma.complaint.update).not.toHaveBeenCalled();
   });
+
+  it("does not let admins reassign a complaint rejected by a student", async () => {
+    db.prisma.complaint.findUnique.mockResolvedValueOnce({
+      ...raised,
+      status: "ASSIGNED",
+      studentRejectionMessage: "The issue is still happening",
+      rejectionHistory: [{ reason: "The issue is still happening" }],
+    });
+
+    await expect(
+      assignComplaint({ complaintId: "c1", facultyId: "staff-2", assigner }),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: "Student-rejected complaints must be reassigned by a Super Admin",
+    });
+    expect(db.prisma.complaint.update).not.toHaveBeenCalled();
+  });
+
+  it("allows Super Admins to reassign a complaint rejected by a student", async () => {
+    arrange({
+      ...raised,
+      status: "ASSIGNED",
+      studentRejectionMessage: "The issue is still happening",
+      rejectionHistory: [{ reason: "The issue is still happening" }],
+    });
+
+    await expect(
+      assignComplaint({
+        complaintId: "c1",
+        facultyId: "staff-2",
+        assigner: { userId: "super-1", role: "SUPER_ADMIN" as never },
+      }),
+    ).resolves.toBeTruthy();
+  });
 });
 
 describe("reassignEscalated", () => {
