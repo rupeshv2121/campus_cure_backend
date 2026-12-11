@@ -322,6 +322,8 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
         studentProfile: true,
         facultyProfile: true,
         adminProfile: true,
+        faceDescriptorEnc: true,
+        faceDescriptor: true,
       },
     });
 
@@ -330,7 +332,13 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
       return;
     }
 
-    res.json({ user });
+    const { faceDescriptorEnc, faceDescriptor, ...safeUser } = user;
+    res.json({
+      user: {
+        ...safeUser,
+        hasFaceRegistered: Boolean(faceDescriptorEnc) || faceDescriptor.length > 0,
+      },
+    });
   } catch (error) {
     console.error("Get user error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -416,16 +424,26 @@ export const saveFaceDescriptor = async (
 
     // CC-60: stored encrypted, and never as the plaintext Float[] again.
     // Biometric template data cannot be changed by its subject once leaked.
-    await withRetry(() =>
-      prisma.user.update({
-        where: { id: req.user!.id },
+    const result = await withRetry(() =>
+      prisma.user.updateMany({
+        where: {
+          id: req.user!.id,
+          faceDescriptorEnc: null,
+          faceDescriptor: { isEmpty: true },
+        },
         data: {
           faceDescriptorEnc: encryptDescriptor(descriptor),
           faceDescriptor: [],
         },
-        select: { id: true },
       }),
     );
+
+    if (result.count === 0) {
+      res.status(409).json({
+        error: "A face is already registered. Remove it before registering another.",
+      });
+      return;
+    }
 
     res.json({
       message:

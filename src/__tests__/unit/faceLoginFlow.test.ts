@@ -23,7 +23,9 @@ import {
   prismaMock,
   resetMockState,
   setLoginUser,
+  setMockUser,
 } from "../helpers/prismaMock.js";
+import { bearerFor } from "../helpers/auth.js";
 import { hashNonce } from "../../services/auth/faceChallenge.js";
 import { encryptDescriptor } from "../../services/auth/faceCrypto.js";
 
@@ -276,5 +278,88 @@ describe("POST /api/auth/face/verify", () => {
     const body = JSON.stringify(res.body);
     expect(body).not.toContain("faceDescriptor");
     expect(body).not.toContain("Enc");
+  });
+});
+
+describe("face enrollment", () => {
+  const enrolledUser = {
+    id: "user-1",
+    role: "STUDENT",
+    userID: "S001",
+    university: "Test",
+    isActive: true,
+    approvalStatus: "APPROVED",
+    faceDescriptorEnc: null,
+  };
+
+  it("reports only whether a face is registered, never the descriptor", async () => {
+    const user = {
+      ...enrolledUser,
+      faceDescriptorEnc: encryptDescriptor(descriptor(1)),
+    };
+    setMockUser(user as never);
+
+    const res = await request(app)
+      .get("/api/auth/me")
+      .set(...bearerFor(user as never));
+
+    expect(res.status).toBe(200);
+    expect(res.body.user.hasFaceRegistered).toBe(true);
+    expect(res.body.user.faceDescriptorEnc).toBeUndefined();
+    expect(res.body.user.faceDescriptor).toBeUndefined();
+  });
+
+  it("requires removal before a second face can be registered", async () => {
+    setMockUser(enrolledUser as never);
+    stub("user", "updateMany").mockResolvedValueOnce({ count: 0 });
+
+    const res = await request(app)
+      .post("/api/auth/save-face-descriptor")
+      .set(...bearerFor(enrolledUser as never))
+      .send({ descriptor: descriptor(2) });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain("Remove it before registering another");
+    expect(stub("user", "updateMany")).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: "user-1",
+          faceDescriptorEnc: null,
+          faceDescriptor: { isEmpty: true },
+        },
+      }),
+    );
+  });
+
+  it("allows enrollment when no face is registered", async () => {
+    setMockUser(enrolledUser as never);
+    stub("user", "updateMany").mockResolvedValueOnce({ count: 1 });
+
+    const res = await request(app)
+      .post("/api/auth/save-face-descriptor")
+      .set(...bearerFor(enrolledUser as never))
+      .send({ descriptor: descriptor(2) });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("removes the stored face so the user can register another", async () => {
+    setMockUser({
+      ...enrolledUser,
+      faceDescriptorEnc: encryptDescriptor(descriptor(1)),
+    } as never);
+    stub("user", "update").mockResolvedValueOnce({ id: "user-1" });
+
+    const res = await request(app)
+      .delete("/api/auth/face-descriptor")
+      .set(...bearerFor(enrolledUser as never));
+
+    expect(res.status).toBe(200);
+    expect(stub("user", "update")).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "user-1" },
+        data: { faceDescriptorEnc: null, faceDescriptor: [] },
+      }),
+    );
   });
 });
