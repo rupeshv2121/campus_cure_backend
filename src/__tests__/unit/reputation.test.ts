@@ -7,6 +7,7 @@
  * judgement, which is why it gets the most tests.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Role } from "@prisma/client";
 
 const db = vi.hoisted(() => ({
   prisma: {
@@ -260,24 +261,31 @@ describe("getLeaderboard", () => {
   });
 
   it("numbers positions and attaches a rank", async () => {
-    const board = await getLeaderboard();
+    const board = await getLeaderboard(Role.STUDENT);
 
     expect(board[0]).toMatchObject({ position: 1, rank: "Helper" });
     expect(board[1]).toMatchObject({ position: 2, rank: "Newcomer" });
   });
 
   it("excludes erased and inactive accounts, and zero scores", async () => {
-    await getLeaderboard();
+    await getLeaderboard(Role.STUDENT);
 
     expect(argOf(db.prisma.user.findMany).where).toEqual({
+      role: Role.STUDENT,
       reputation: { gt: 0 },
       erasedAt: null,
       isActive: true,
     });
   });
 
+  it("filters faculty to the faculty leaderboard", async () => {
+    await getLeaderboard(Role.FACULTY);
+
+    expect(argOf(db.prisma.user.findMany).where.role).toBe(Role.FACULTY);
+  });
+
   it("caps how many rows it will return", async () => {
-    await getLeaderboard(5000);
+    await getLeaderboard(Role.STUDENT, 5000);
 
     expect(argOf(db.prisma.user.findMany).take).toBe(100);
   });

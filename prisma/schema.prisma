@@ -63,6 +63,7 @@ model User {
   recoveryCodes        RecoveryCode[]
   mfaChallenges        MfaChallenge[]
   emailLoginCodes      EmailLoginCode[]
+  passwordResetTokens PasswordResetToken[]
   pushSubscriptions    PushSubscription[]
   consentRecords     ConsentRecord[]
   reputationEvents   ReputationEvent[]
@@ -746,6 +747,20 @@ model EmailLoginCode {
   expiresAt  DateTime
   consumedAt DateTime?
   attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// One-time password reset links. Only the SHA-256 token hash is stored.
+model PasswordResetToken {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
   createdAt  DateTime  @default(now())
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 

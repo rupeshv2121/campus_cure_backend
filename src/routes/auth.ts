@@ -14,7 +14,12 @@ import {
   authLimiter,
   emailLoginRequestLimiter,
   faceLoginLimiter,
+  passwordResetRequestLimiter,
 } from "../middleware/rateLimit.js";
+import {
+  completePasswordResetController,
+  requestPasswordResetController,
+} from "../controllers/passwordResetController.js";
 import {
   disableTwoFactor,
   enableTwoFactor,
@@ -35,6 +40,16 @@ router.post("/register", authLimiter, register);
 
 // 2. Login
 router.post("/login", authLimiter, login);
+router.post(
+  "/password-reset/request",
+  passwordResetRequestLimiter,
+  requestPasswordResetController,
+);
+router.post(
+  "/password-reset/complete",
+  authLimiter,
+  completePasswordResetController,
+);
 
 // 3. Get Logged-In User (JWT based)
 router.get("/me", authenticate, getMe);

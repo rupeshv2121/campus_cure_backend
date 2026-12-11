@@ -56,7 +56,7 @@ router.get(
   async (req: AuthRequest, res: Response) => {
     try {
       const limit = Number(req.query.limit) || 20;
-      res.json({ leaderboard: await getLeaderboard(limit) });
+      res.json({ leaderboard: await getLeaderboard(req.user!.role, limit) });
     } catch (error) {
       console.error("[CC-25] leaderboard failed:", error);
       res.status(500).json({ error: "Internal server error" });

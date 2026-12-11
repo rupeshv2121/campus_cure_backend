@@ -8,7 +8,7 @@
  * See docs/specs/CC-25-reputation.md.
  */
 
-import type { Prisma } from "@prisma/client";
+import { Role, type Prisma } from "@prisma/client";
 import { prisma } from "../../config/database.js";
 import {
   REPUTATION_DAILY_CAP,
@@ -249,9 +249,9 @@ export const getReputationHistory = (userId: string, limit = 50) =>
  * Erased accounts are excluded: a tombstone on a leaderboard is both useless
  * and a small privacy leak, since position plus timing can re-identify.
  */
-export const getLeaderboard = async (limit = 20) => {
+export const getLeaderboard = async (role: Role, limit = 20) => {
   const users = await prisma.user.findMany({
-    where: { reputation: { gt: 0 }, erasedAt: null, isActive: true },
+    where: { role, reputation: { gt: 0 }, erasedAt: null, isActive: true },
     orderBy: { reputation: "desc" },
     take: Math.min(100, Math.max(1, limit)),
     select: {

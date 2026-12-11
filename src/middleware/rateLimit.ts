@@ -67,6 +67,24 @@ export const emailLoginRequestLimiter = rateLimit({
   },
 });
 
+/** Password reset requests always count, including unknown email addresses. */
+export const passwordResetRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => {
+    const email =
+      typeof req.body?.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+    return `password-reset:${ipKey(req)}:${email}`;
+  },
+  message: {
+    error: "Too many password reset requests. Please wait 15 minutes.",
+  },
+});
+
 /**
  * Face login. Keyed by IP alone — the request carries a biometric descriptor
  * rather than a claimed identity, so there is no account to key on. Tighter

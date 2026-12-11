@@ -406,6 +406,30 @@ export const EMAIL_FROM =
 export const EMAIL_REDIRECT_TO =
   process.env.EMAIL_REDIRECT_TO?.trim() || undefined;
 
+/**
+ * CC-72 password reset uses SMTP directly so reset links are never persisted
+ * in the notification outbox. The SMTP settings are independent of Resend.
+ */
+export const SMTP_HOST = process.env.SMTP_HOST?.trim() || undefined;
+const SMTP_PORT_VALUE = process.env.SMTP_PORT?.trim();
+export const SMTP_PORT = SMTP_PORT_VALUE ? Number(SMTP_PORT_VALUE) : 587;
+const SMTP_SECURE_VALUE = process.env.SMTP_SECURE?.trim().toLowerCase();
+export const SMTP_SECURE =
+  SMTP_SECURE_VALUE === undefined
+    ? SMTP_PORT === 465
+    : SMTP_SECURE_VALUE === "true";
+export const SMTP_USER = process.env.SMTP_USER?.trim() || undefined;
+export const SMTP_PASS = process.env.SMTP_PASS?.trim() || undefined;
+export const SMTP_FROM = process.env.SMTP_FROM?.trim() || undefined;
+export const SMTP_ENABLED = Boolean(
+  SMTP_HOST &&
+    Number.isInteger(SMTP_PORT) &&
+    SMTP_PORT > 0 &&
+    SMTP_USER &&
+    SMTP_PASS &&
+    SMTP_FROM,
+);
+
 /** Attempts before a message is parked as FAILED. */
 export const EMAIL_MAX_ATTEMPTS = Number(process.env.EMAIL_MAX_ATTEMPTS ?? 5);
 
