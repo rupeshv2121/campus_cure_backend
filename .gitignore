@@ -5,3 +5,4 @@ node_modules
 # ...but the template of key names is committed (no values).
 !.env.example
 dist
+docs
