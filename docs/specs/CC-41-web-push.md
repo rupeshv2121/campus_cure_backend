@@ -73,6 +73,11 @@ on/off card that explains the iOS home-screen requirement and the "blocked in br
 **Logging out turns push off on that device**, so a shared computer stops receiving the last
 user's alerts.
 
+The module service worker is enabled in the Vite development server as well as production, so
+local push flows can be exercised on a trusted origin such as `localhost`. A browser-blocked
+permission cannot be changed by the application; the user must allow notifications in the
+browser's site settings and then re-check the profile card.
+
 ## Acceptance criteria
 
 1. A user can turn notifications on and off for one device from their profile.

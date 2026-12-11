@@ -17,6 +17,7 @@ import type { Response } from "express";
 import { prisma } from "../../config/database.js";
 import {
   extractInlineImageIds,
+  prepareContent,
   prepareEdit,
 } from "../../services/content/sanitize.js";
 import {
@@ -87,12 +88,13 @@ export const postAnswer = async (
 ): Promise<void> => {
   try {
     const doubtId = req.params.doubtId as string;
-    const { content } = req.body;
+    const { content, contentFormat, attachmentIds } = req.body ?? {};
 
-    if (!content) {
+    if (typeof content !== "string" || !content.trim()) {
       res.status(400).json({ error: "Content is required" });
       return;
     }
+    const preparedContent = prepareContent(content, contentFormat);
 
     // Check if doubt exists
     const doubt = await prisma.doubt.findUnique({
@@ -115,7 +117,8 @@ export const postAnswer = async (
     const [answer] = await prisma.$transaction([
       prisma.answer.create({
         data: {
-          content,
+          content: preparedContent.value,
+          contentFormat: preparedContent.format,
           doubtId,
           answeredById: req.user!.id,
           approvalStatus: ApprovalStatus.APPROVED,
@@ -161,6 +164,14 @@ export const postAnswer = async (
       }),
     ]);
 
+    await bindPostAttachments({
+      entityType: AttachmentEntity.ANSWER,
+      entityId: answer.id,
+      userId: req.user!.id,
+      attachmentIds,
+      inlineImageIds: extractInlineImageIds(preparedContent.value),
+    });
+
     // Send notification to doubt owner (if not answering own doubt)
     try {
       if (doubt.postedById !== req.user!.id && currentUser) {
@@ -178,6 +189,11 @@ export const postAnswer = async (
 
     res.status(201).json({ message: "Answer posted successfully", answer });
   } catch (error) {
+    if (error instanceof AttachmentError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+
     console.error("Error posting answer:", error);
     res.status(500).json({ error: "Internal server error" });
   }
