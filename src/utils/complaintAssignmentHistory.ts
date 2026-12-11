@@ -25,8 +25,8 @@ const parseHistoryArray = (
 export const buildComplaintAssignmentHistoryEntry = (input: {
   fromAssigneeId: string | null;
   fromAssigneeName: string | null;
-  toAssigneeId: string;
-  toAssigneeName: string;
+  toAssigneeId: string | null;
+  toAssigneeName: string | null;
   performedById: string | null;
   performedByRole: string;
   mode: ComplaintAssignmentHistoryEntry["mode"];

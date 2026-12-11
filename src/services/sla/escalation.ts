@@ -25,6 +25,10 @@ import {
   recordAudit,
   systemActor,
 } from "../audit/auditLog.js";
+import {
+  appendComplaintAssignmentHistory,
+  buildComplaintAssignmentHistoryEntry,
+} from "../../utils/complaintAssignmentHistory.js";
 import { clockFor, computeSlaDueAt, hoursOverdue } from "./policy.js";
 
 export interface SweepResult {
@@ -99,6 +103,8 @@ interface OverdueComplaint {
   priority: number;
   raisedById: string;
   assignedToId: string | null;
+  assignedTo: { id: string; name: string } | null;
+  assignmentHistory: unknown;
   escalationCount: number;
   slaDueAt: Date | null;
   lastEscalationAt: Date | null;
@@ -132,6 +138,21 @@ const escalate = async (
             status: ComplaintStatus.ESCALATED_TO_SUPERADMIN,
             // No staff clock runs at the top of the ladder.
             slaDueAt: null,
+            assignedAt: null,
+            assignedTo: { disconnect: true },
+            assignmentHistory: appendComplaintAssignmentHistory(
+              complaint.assignmentHistory,
+              buildComplaintAssignmentHistoryEntry({
+                fromAssigneeId: complaint.assignedTo?.id ?? null,
+                fromAssigneeName: complaint.assignedTo?.name ?? null,
+                toAssigneeId: null,
+                toAssigneeName: null,
+                performedById: null,
+                performedByRole: "SYSTEM",
+                mode: "AUTO",
+                note: "Escalated to Super Admin; unassigned pending reassignment.",
+              }),
+            ),
           }
         : {
             // Push the deadline out by the cooldown so the next sweep does not
@@ -152,6 +173,7 @@ const escalate = async (
 
   if (toSuperAdmin) {
     for (const id of await findAdmins(true)) recipients.add(id);
+    if (complaint.assignedToId) recipients.add(complaint.assignedToId);
   } else if (clock === "assignment") {
     // Nobody owns it yet, so the admins who could assign it are told.
     for (const id of await findAdmins(false)) recipients.add(id);
@@ -167,7 +189,7 @@ const escalate = async (
     : "Complaint is overdue";
 
   const message = toSuperAdmin
-    ? `"${complaint.title}" ${waitingOn} and has breached its deadline ${escalationCount} times. It has been escalated to the Super Admin.`
+    ? `"${complaint.title}" ${waitingOn} and has breached its deadline ${escalationCount} times. It has been escalated to the Super Admin and unassigned for reassignment.`
     : `"${complaint.title}" ${waitingOn} and is ${overdueBy}h past its deadline.`;
 
   for (const userId of recipients) {
@@ -279,6 +301,8 @@ export const runSlaSweep = async (): Promise<SweepResult> => {
       escalationCount: true,
       slaDueAt: true,
       lastEscalationAt: true,
+      assignedTo: { select: { id: true, name: true } },
+      assignmentHistory: true,
     },
   })) as OverdueComplaint[];
 

@@ -4,7 +4,7 @@
  * Full-text search lives here because it is raw SQL; the keyword scorer is pure
  * TypeScript and lives in services/search/keywordRetriever.ts.
  */
-import { Prisma } from "@prisma/client";
+import { ApprovalStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "../config/database.js";
 import { extractKeywords } from "../services/search/keywordRetriever.js";
 
@@ -24,6 +24,48 @@ export interface DoubtCandidate {
   createdAt: Date;
   _count: { answers: number };
 }
+
+export interface DoubtAnswerSignals {
+  id: string;
+  hasFacultyVerifiedAnswer: boolean;
+  hasFacultyApprovedAnswer: boolean;
+  hasFacultyResponse: boolean;
+}
+
+/** Faculty-verified or faculty-authored answer signals for suggestion ranking. */
+export const getDoubtAnswerSignals = async (
+  ids: string[],
+): Promise<DoubtAnswerSignals[]> => {
+  if (ids.length === 0) return [];
+
+  const doubts = await prisma.doubt.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      answers: {
+        where: { approvalStatus: ApprovalStatus.APPROVED },
+        select: {
+          isVerified: true,
+          answeredBy: { select: { role: true } },
+          moderatedBy: { select: { role: true } },
+        },
+      },
+    },
+  });
+
+  return doubts.map((doubt) => ({
+    id: doubt.id,
+    hasFacultyVerifiedAnswer: doubt.answers.some(
+      (answer) => answer.isVerified,
+    ),
+    hasFacultyApprovedAnswer: doubt.answers.some(
+      (answer) => answer.moderatedBy?.role === Role.FACULTY,
+    ),
+    hasFacultyResponse: doubt.answers.some(
+      (answer) => answer.answeredBy.role === Role.FACULTY,
+    ),
+  }));
+};
 
 /**
  * Candidate set for the keyword retriever — unchanged from the original

@@ -6,8 +6,8 @@
  *
  *  - assignComplaint: an admin routes a complaint (it becomes ASSIGNED, the
  *    SLA clock restarts, the admin's tally goes up).
- *  - reassignEscalated: a super admin moves an ESCALATED complaint to
- *    someone else without changing its status, with an optional note.
+ *  - reassignEscalated: a super admin returns an escalated complaint to active
+ *    faculty work, with an optional note.
  *
  * Both append to the complaint's assignment history and notify the people
  * involved. Behaviour is carried over unchanged.
@@ -107,12 +107,32 @@ export const assignComplaint = async (input: {
     select: {
       title: true,
       status: true,
+      handledBySuperAdmin: true,
       raisedById: true,
       priority: true,
       assignedTo: { select: { id: true, name: true } },
     },
   });
   if (!complaint) throw new ComplaintError("Complaint not found", 404);
+  if (
+    complaint.status === ComplaintStatus.ESCALATED_TO_SUPERADMIN ||
+    (assigner.role === Role.ADMIN && complaint.handledBySuperAdmin)
+  ) {
+    throw new ComplaintError(
+      "Escalated complaints must be reassigned by a Super Admin",
+      403,
+    );
+  }
+  if (
+    complaint.status !== ComplaintStatus.RAISED &&
+    complaint.status !== ComplaintStatus.ASSIGNED &&
+    complaint.status !== ComplaintStatus.IN_PROGRESS
+  ) {
+    throw new ComplaintError(
+      "Complaint cannot be assigned in its current status",
+      400,
+    );
+  }
 
   const faculty = await loadAssignee(facultyId);
 
@@ -181,8 +201,7 @@ export const assignComplaint = async (input: {
 };
 
 /**
- * A super admin moves an escalated complaint to someone else. The status is
- * kept; the complaint is marked as handled by the super admin.
+ * A super admin moves an escalated complaint back to active faculty work.
  */
 export const reassignEscalated = async (input: {
   complaintId: unknown;
@@ -202,8 +221,8 @@ export const reassignEscalated = async (input: {
       title: true,
       status: true,
       escalationCount: true,
+      priority: true,
       assignedToId: true,
-      resolutionNote: true,
       raisedById: true,
       assignedTo: { select: { id: true, name: true } },
     },
@@ -212,8 +231,15 @@ export const reassignEscalated = async (input: {
   if ((complaint.escalationCount ?? 0) <= 0) {
     throw new ComplaintError("Only escalated complaints can be reassigned", 400);
   }
-  if (complaint.status !== ComplaintStatus.RAISED && complaint.status !== ComplaintStatus.ASSIGNED) {
-    throw new ComplaintError("Only RAISED or ASSIGNED escalated complaints can be reassigned", 400);
+  if (
+    complaint.status !== ComplaintStatus.RAISED &&
+    complaint.status !== ComplaintStatus.ASSIGNED &&
+    complaint.status !== ComplaintStatus.ESCALATED_TO_SUPERADMIN
+  ) {
+    throw new ComplaintError(
+      "Only RAISED, ASSIGNED or Super Admin escalated complaints can be reassigned",
+      400,
+    );
   }
 
   const faculty = await loadAssignee(facultyId);
@@ -236,14 +262,11 @@ export const reassignEscalated = async (input: {
 
   const base: Prisma.ComplaintUpdateInput = {
     assignedTo: { connect: { id: facultyId } },
+    status: ComplaintStatus.ASSIGNED,
     assignedAt: new Date(),
+    slaDueAt: computeSlaDueAt(ComplaintStatus.ASSIGNED, complaint.priority),
     handledBySuperAdmin: true,
     superAdminId: assigner.userId,
-    ...(note
-      ? {
-          resolutionNote: `${complaint.resolutionNote || ""}\n\n[${new Date().toLocaleString()}] SuperAdmin Note: ${note}`,
-        }
-      : {}),
   };
 
   try {

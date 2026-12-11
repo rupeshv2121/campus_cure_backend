@@ -97,6 +97,22 @@ describe("assignComplaint", () => {
   it("requires both ids", async () => {
     await expect(assignComplaint({ complaintId: "", facultyId: "x", assigner })).rejects.toMatchObject({ status: 400 });
   });
+
+  it("keeps top-level escalations under Super Admin reassignment", async () => {
+    db.prisma.complaint.findUnique.mockResolvedValueOnce({
+      ...raised,
+      status: "ESCALATED_TO_SUPERADMIN",
+      handledBySuperAdmin: false,
+    });
+
+    await expect(
+      assignComplaint({ complaintId: "c1", facultyId: "staff-2", assigner }),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: "Escalated complaints must be reassigned by a Super Admin",
+    });
+    expect(db.prisma.complaint.update).not.toHaveBeenCalled();
+  });
 });
 
 describe("reassignEscalated", () => {
@@ -104,23 +120,52 @@ describe("reassignEscalated", () => {
     title: "Fan",
     status: "ASSIGNED",
     escalationCount: 1,
+    priority: 3,
     assignedToId: "staff-1",
     resolutionNote: null,
     raisedById: "stu-1",
     assignedTo: { id: "staff-1", name: "Old" },
   };
 
-  it("moves an escalated complaint without changing its status, and tells all three people", async () => {
+  it("reassigns an escalated complaint and tells all three people", async () => {
     arrange(escalated);
     await reassignEscalated({ complaintId: "c1", facultyId: "staff-2", note: "try again", assigner });
 
     const data = (db.prisma.complaint.update.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
-    expect(data).not.toHaveProperty("status");
-    expect(data).toMatchObject({ handledBySuperAdmin: true, superAdminId: "admin-1" });
-    expect(String(data.resolutionNote)).toContain("SuperAdmin Note: try again");
+    expect(data).toMatchObject({
+      status: "ASSIGNED",
+      handledBySuperAdmin: true,
+      superAdminId: "admin-1",
+      slaDueAt: new Date(0),
+    });
+    expect(data).not.toHaveProperty("resolutionNote");
+    expect(data.assignmentHistory).toMatchObject([{ note: "try again" }]);
     // Student, new assignee (via notifyComplaintAssignment), previous assignee.
     expect(notify.createNotification).toHaveBeenCalledTimes(2);
     expect(notify.notifyComplaintAssignment).toHaveBeenCalledWith("staff-2", "Fan", "c1");
+  });
+
+  it("reassigns a top-level SLA escalation that was unassigned for super-admin action", async () => {
+    arrange({
+      ...escalated,
+      status: "ESCALATED_TO_SUPERADMIN",
+      assignedToId: null,
+      assignedTo: null,
+    });
+
+    await reassignEscalated({
+      complaintId: "c1",
+      facultyId: "staff-2",
+      note: "Please investigate",
+      assigner,
+    });
+
+    const data = (db.prisma.complaint.update.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+    expect(data).toMatchObject({
+      status: "ASSIGNED",
+      assignedTo: { connect: { id: "staff-2" } },
+      handledBySuperAdmin: true,
+    });
   });
 
   it("only reassigns complaints that were escalated", async () => {

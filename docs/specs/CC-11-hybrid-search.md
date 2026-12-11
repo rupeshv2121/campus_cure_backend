@@ -79,6 +79,11 @@ load-bearing:
 frontend requirement, and per-user rate limiting (CC-01) already applies. A short-lived in-process
 cache keyed on the normalised query absorbs repeated keystrokes.
 
+For compose-dialog suggestions, results below the answer-grounding similarity floor are omitted;
+without vector search, keyword matches must share at least half of the query keywords (up to two).
+The result pool is then prioritised by approved faculty-verified answers, followed by faculty
+responses, while preserving search order within each group.
+
 ### Schema
 
 A GIN index for full-text search. No new column — an expression index keeps the text in one place:
@@ -164,8 +169,8 @@ call change, since the baseline scorer remains intact and tested.
 - RRF `k`: 60 is the literature default. The harness can sweep it; only override with evidence.
 - Should `fts` use `plainto_tsquery` or `websearch_to_tsquery`? The latter handles quoted phrases and
   negation. Start with `plainto_tsquery`, measure.
-- Is a similarity floor needed to avoid surfacing unrelated doubts on a query matching nothing? The
-  distance distribution from the harness should decide.
+- The compose-dialog uses the answer-grounding similarity floor for suggestions. Revisit that
+  threshold if the production suggestion corpus shows too many false positives or false negatives.
 
 
 ---

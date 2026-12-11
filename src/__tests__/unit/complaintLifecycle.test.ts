@@ -16,7 +16,10 @@ const db = vi.hoisted(() => ({
       updateMany: vi.fn(async () => ({ count: 1 })),
     },
     adminProfile: { update: vi.fn(async () => ({})) },
-    user: { findMany: vi.fn(async () => [] as Array<{ id: string }>) },
+    user: {
+      findMany: vi.fn(async () => [] as Array<{ id: string }>),
+      findUnique: vi.fn(async () => ({ name: "Admin", role: "ADMIN" })),
+    },
   },
 }));
 const notify = vi.hoisted(() => ({
@@ -40,6 +43,7 @@ const {
   changeComplaintStatus,
   confirmResolution,
   parseRejectionHistory,
+  parseResolutionHistory,
   rejectResolution,
   submitFeedback,
   validateFeedback,
@@ -54,8 +58,10 @@ const complaint = (over: Record<string, unknown> = {}) => ({
   raisedById: "student-1",
   title: "Fan broken",
   resolutionNote: null,
+  resolutionHistory: [],
   rejectionHistory: [],
   raisedBy: { name: "Ravi" },
+  assignedTo: { id: "staff-1", name: "Faculty One" },
   ...over,
 });
 
@@ -146,10 +152,65 @@ describe("changeComplaintStatus", () => {
     ).resolves.toBeTruthy();
   });
 
+  it("keeps each faculty member's response as a separate attempt", async () => {
+    db.prisma.complaint.findUnique.mockResolvedValueOnce(complaint());
+    await changeComplaintStatus({
+      complaintId: "c1",
+      to: "PENDING_CONFIRMATION",
+      resolutionNote: "Faculty one's response",
+      actor: staff,
+    });
+
+    const firstUpdate = db.prisma.complaint.update.mock.calls[0] as unknown as [
+      { data: { resolutionHistory: Array<Record<string, unknown>> } },
+    ];
+    const firstHistory = firstUpdate[0].data.resolutionHistory;
+    expect(firstHistory).toHaveLength(1);
+    expect(firstHistory[0]).toMatchObject({
+      responderId: "staff-1",
+      responderName: "Faculty One",
+      note: "Faculty one's response",
+      status: "AWAITING_CONFIRMATION",
+    });
+
+    db.prisma.complaint.update.mockClear();
+    db.prisma.complaint.findUnique.mockResolvedValueOnce(
+      complaint({
+        status: "IN_PROGRESS",
+        assignedToId: "staff-2",
+        assignedTo: { id: "staff-2", name: "Faculty Two" },
+        resolutionHistory: firstHistory,
+      }),
+    );
+    await changeComplaintStatus({
+      complaintId: "c1",
+      to: "PENDING_CONFIRMATION",
+      resolutionNote: "Faculty two's different response",
+      actor: { kind: "staff", userId: "staff-2" },
+    });
+
+    const secondUpdate = db.prisma.complaint.update.mock.calls[0] as unknown as [
+      { data: { resolutionHistory: Array<Record<string, unknown>> } },
+    ];
+    expect(secondUpdate[0].data.resolutionHistory).toHaveLength(2);
+    expect(secondUpdate[0].data.resolutionHistory[1]).toMatchObject({
+      responderId: "staff-2",
+      responderName: "Faculty Two",
+      note: "Faculty two's different response",
+      status: "AWAITING_CONFIRMATION",
+    });
+  });
+
   it("counts an admin's direct close, but not one staff already fixed", async () => {
     db.prisma.complaint.findUnique.mockResolvedValue(complaint({ status: "ASSIGNED" }));
     await changeComplaintStatus({ complaintId: "c1", to: "RESOLVED", actor: admin });
     expect(db.prisma.adminProfile.update).toHaveBeenCalledTimes(1);
+    const data = (db.prisma.complaint.update.mock.calls[0] as unknown as [
+      { data: Record<string, unknown> },
+    ])[0].data;
+    expect(data.resolutionHistory).toMatchObject([
+      { responderId: "admin-1", responderRole: "ADMIN", status: "CLOSED_BY_ADMIN" },
+    ]);
 
     vi.clearAllMocks();
     db.prisma.complaint.findUnique.mockResolvedValue(complaint({ status: "PENDING_CONFIRMATION" }));
@@ -178,11 +239,29 @@ describe("student verdicts", () => {
   });
 
   it("confirms only while the write still finds it pending", async () => {
-    db.prisma.complaint.findUnique.mockResolvedValue(complaint({ status: "PENDING_CONFIRMATION" }));
+    db.prisma.complaint.findUnique.mockResolvedValue(
+      complaint({
+        status: "PENDING_CONFIRMATION",
+        resolutionHistory: [{
+          id: "attempt-1",
+          timestamp: NOW.toISOString(),
+          responderId: "staff-1",
+          responderName: "Faculty One",
+          responderRole: "FACULTY",
+          note: "Fixed",
+          status: "AWAITING_CONFIRMATION",
+        }],
+      }),
+    );
     await confirmResolution("c1", "student-1");
-    const call = db.prisma.complaint.updateMany.mock.calls[0] as unknown as [{ where: object; data: object }];
+    const call = db.prisma.complaint.updateMany.mock.calls[0] as unknown as [
+      { where: object; data: Record<string, unknown> },
+    ];
     expect(call[0].where).toEqual({ id: "c1", status: "PENDING_CONFIRMATION" });
     expect(call[0].data).toMatchObject({ status: "RESOLVED", studentConfirmed: true });
+    expect(call[0].data.resolutionHistory).toMatchObject([
+      { id: "attempt-1", status: "CONFIRMED", confirmedAt: expect.any(String) },
+    ]);
   });
 
   /** The race this change closes: a double tap used to escalate twice. */
@@ -198,7 +277,20 @@ describe("student verdicts", () => {
 
   it("sends a rejection back to the assignee, logs it, and tells super admins", async () => {
     db.prisma.complaint.findUnique.mockResolvedValue(
-      complaint({ status: "PENDING_CONFIRMATION", rejectionHistory: [{ reason: "earlier" }] }),
+      complaint({
+        status: "PENDING_CONFIRMATION",
+        resolutionNote: "Faculty response",
+        resolutionHistory: [{
+          id: "attempt-1",
+          timestamp: NOW.toISOString(),
+          responderId: "staff-1",
+          responderName: "Faculty One",
+          responderRole: "FACULTY",
+          note: "Faculty response",
+          status: "AWAITING_CONFIRMATION",
+        }],
+        rejectionHistory: [{ reason: "earlier" }],
+      }),
     );
     db.prisma.user.findMany.mockResolvedValue([{ id: "sa-1" }]);
 
@@ -208,6 +300,15 @@ describe("student verdicts", () => {
     expect(data.status).toBe("ASSIGNED");
     expect(data.escalationCount).toEqual({ increment: 1 });
     expect(data.rejectionHistory).toHaveLength(2);
+    expect(data).not.toHaveProperty("resolutionNote");
+    expect(data.resolutionHistory).toMatchObject([
+      {
+        id: "attempt-1",
+        status: "REJECTED",
+        rejectionReason: "still broken",
+        rejectedByName: "Ravi",
+      },
+    ]);
     expect(notify.createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: "sa-1", title: "Complaint Rejected by Student - Escalated" }),
     );
@@ -244,5 +345,15 @@ describe("parseRejectionHistory", () => {
     expect(parseRejectionHistory('[{"reason":"a"}]')).toHaveLength(1);
     expect(parseRejectionHistory("{not json")).toEqual([]);
     expect(parseRejectionHistory(null)).toEqual([]);
+  });
+
+  describe("parseResolutionHistory", () => {
+    it("reads JSON columns and strings, and survives invalid data", () => {
+      const attempt = { id: "a1", status: "AWAITING_CONFIRMATION" };
+      expect(parseResolutionHistory([attempt])).toEqual([attempt]);
+      expect(parseResolutionHistory(JSON.stringify([attempt]))).toEqual([attempt]);
+      expect(parseResolutionHistory("{not json")).toEqual([]);
+      expect(parseResolutionHistory(null)).toEqual([]);
+    });
   });
 });

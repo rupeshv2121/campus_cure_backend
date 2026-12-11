@@ -15,8 +15,12 @@
  */
 
 import { ComplaintStatus, Prisma, Role } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../config/database.js";
-import type { RejectionHistoryEntry } from "../../types/index.js";
+import type {
+  ComplaintResolutionAttempt,
+  RejectionHistoryEntry,
+} from "../../types/index.js";
 import {
   createNotification,
   notifyComplaintStatusChange,
@@ -59,8 +63,8 @@ export const ALLOWED_TARGETS: Record<StatusActor["kind"], ComplaintStatus[]> = {
  * The columns a status change writes. Pure, so the rules are testable on
  * their own.
  *
- * - A resolution note is kept from staff on any move, from an admin only
- *   when resolving (PENDING_CONFIRMATION or RESOLVED) - as before.
+ * - The current resolutionNote tracks the latest response; earlier responses
+ *   are retained in resolutionHistory.
  * - Moving to PENDING_CONFIRMATION stamps when the fix was claimed; staff
  *   doing so also clear the super-admin "handled" flag, because a new fix
  *   supersedes the old review. Any other move clears the pending stamp.
@@ -80,7 +84,9 @@ export const buildStatusUpdate = (input: {
   const resolving =
     input.to === ComplaintStatus.PENDING_CONFIRMATION ||
     input.to === ComplaintStatus.RESOLVED;
-  if (input.resolutionNote && (input.actor === "staff" || resolving)) {
+  if (input.to === ComplaintStatus.PENDING_CONFIRMATION) {
+    data.resolutionNote = input.resolutionNote?.trim() || null;
+  } else if (input.resolutionNote && (input.actor === "staff" || resolving)) {
     data.resolutionNote = input.resolutionNote;
   }
 
@@ -164,6 +170,8 @@ export const changeComplaintStatus = async (input: {
       assignedToId: true,
       raisedById: true,
       title: true,
+      resolutionHistory: true,
+      assignedTo: { select: { id: true, name: true } },
     },
   });
   if (!complaint) throw new ComplaintError("Complaint not found", 404);
@@ -183,15 +191,50 @@ export const changeComplaintStatus = async (input: {
     throw new ComplaintError("Resolved complaints cannot be updated", 400);
   }
 
-  await writeStatus(
-    complaintId,
-    buildStatusUpdate({
-      actor: actor.kind,
-      to,
-      priority: complaint.priority,
-      resolutionNote: input.resolutionNote,
-    }),
-  );
+  const now = new Date();
+  const statusUpdate = buildStatusUpdate({
+    actor: actor.kind,
+    to,
+    priority: complaint.priority,
+    resolutionNote: input.resolutionNote,
+    now,
+  });
+
+  if (
+    to === ComplaintStatus.PENDING_CONFIRMATION ||
+    (to === ComplaintStatus.RESOLVED &&
+      actor.kind === "admin" &&
+      (complaint.status !== ComplaintStatus.RESOLVED ||
+        Boolean(input.resolutionNote?.trim())))
+  ) {
+    const responder =
+      actor.kind === "staff"
+        ? { name: complaint.assignedTo?.name ?? "Faculty", role: "FACULTY" }
+        : await prisma.user.findUnique({
+            where: { id: actor.userId },
+            select: { name: true, role: true },
+          });
+    if (!responder) throw new ComplaintError("Responder not found", 404);
+
+    const attempt: ComplaintResolutionAttempt = {
+      id: randomUUID(),
+      timestamp: now.toISOString(),
+      responderId: actor.userId,
+      responderName: responder.name,
+      responderRole: responder.role,
+      note: input.resolutionNote?.trim() || null,
+      status:
+        to === ComplaintStatus.RESOLVED
+          ? "CLOSED_BY_ADMIN"
+          : "AWAITING_CONFIRMATION",
+    };
+    statusUpdate.resolutionHistory = [
+      ...parseResolutionHistory(complaint.resolutionHistory),
+      attempt,
+    ] as unknown as Prisma.InputJsonValue;
+  }
+
+  await writeStatus(complaintId, statusUpdate);
 
   // CC-30: the "after" photos, bound once the status has committed. A
   // transaction held open across storage's latency is worse than a photo
@@ -243,7 +286,7 @@ const loadForVerdict = async (complaintId: string, studentId: string, verb: stri
       title: true,
       raisedById: true,
       assignedToId: true,
-      resolutionNote: true,
+      resolutionHistory: true,
       rejectionHistory: true,
       raisedBy: { select: { name: true } },
     },
@@ -284,6 +327,10 @@ export const confirmResolution = async (complaintId: string, studentId: string) 
     studentConfirmed: true,
     studentConfirmationDate: new Date(),
     handledBySuperAdmin: false,
+    resolutionHistory: updateLatestResolutionAttempt(
+      complaint.resolutionHistory,
+      { status: "CONFIRMED", confirmedAt: new Date().toISOString() },
+    ) as unknown as Prisma.InputJsonValue,
   });
 
   await quietly("confirmation", async () => {
@@ -327,6 +374,34 @@ export const parseRejectionHistory = (stored: unknown): RejectionHistoryEntry[] 
   return [];
 };
 
+export const parseResolutionHistory = (
+  stored: unknown,
+): ComplaintResolutionAttempt[] => {
+  if (Array.isArray(stored)) return stored as ComplaintResolutionAttempt[];
+  if (typeof stored === "string") {
+    try {
+      const parsed: unknown = JSON.parse(stored);
+      return Array.isArray(parsed)
+        ? (parsed as ComplaintResolutionAttempt[])
+        : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
+
+const updateLatestResolutionAttempt = (
+  stored: unknown,
+  updates: Partial<ComplaintResolutionAttempt>,
+): ComplaintResolutionAttempt[] => {
+  const history = parseResolutionHistory(stored);
+  if (history.length === 0) return history;
+  const latestIndex = history.length - 1;
+  history[latestIndex] = { ...history[latestIndex]!, ...updates };
+  return history;
+};
+
 /**
  * The student says the fix did not work. The complaint goes back to its
  * assignee (or the queue), counts an escalation, and super admins are told.
@@ -349,6 +424,15 @@ export const rejectResolution = async (
     reason: rejectionReason,
     studentName: complaint.raisedBy.name,
   });
+  const resolutionHistory = updateLatestResolutionAttempt(
+    complaint.resolutionHistory,
+    {
+      status: "REJECTED",
+      rejectedAt: now.toISOString(),
+      rejectionReason,
+      rejectedByName: complaint.raisedBy.name,
+    },
+  );
 
   const backTo = complaint.assignedToId
     ? ComplaintStatus.ASSIGNED
@@ -359,7 +443,7 @@ export const rejectResolution = async (
     studentRejectionMessage: rejectionReason,
     escalationCount: { increment: 1 },
     rejectionHistory: history as unknown as Prisma.InputJsonValue,
-    resolutionNote: `${complaint.resolutionNote || ""}\n\n[${now.toLocaleString()}] Student Rejection: ${rejectionReason}`,
+    resolutionHistory: resolutionHistory as unknown as Prisma.InputJsonValue,
   });
 
   const { escalationCount } = await prisma.complaint.findUniqueOrThrow({

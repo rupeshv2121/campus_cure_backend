@@ -59,8 +59,10 @@ export const getAllComplaints = async (
         handledBySuperAdmin: true,
         superAdminId: true,
         assignmentHistory: true,
+        rejectionHistory: true,
         escalationCount: true,
         resolutionNote: true,
+        resolutionHistory: true,
         studentRejectionMessage: true,
         raisedBy: {
           select: {
@@ -202,11 +204,13 @@ export const getEscalatedComplaints = async (
         updatedAt: true,
         escalationCount: true,
         resolutionNote: true,
+        resolutionHistory: true,
         studentRejectionMessage: true,
         assignedAt: true,
         handledBySuperAdmin: true,
         superAdminId: true,
         assignmentHistory: true,
+        rejectionHistory: true,
         raisedBy: {
           select: {
             id: true,

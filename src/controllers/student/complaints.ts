@@ -147,6 +147,7 @@ export const getComplaints = async (
         updatedAt: true,
         assignedAt: true,
         resolutionNote: true,
+        resolutionHistory: true,
         studentConfirmed: true,
         studentConfirmationDate: true,
         feedbackRating: true,

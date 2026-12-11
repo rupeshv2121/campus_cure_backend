@@ -13,6 +13,7 @@ import {
 } from "@prisma/client";
 import type { Response } from "express";
 import { prisma } from "../../config/database.js";
+import { GROUNDING_SIMILARITY_THRESHOLD } from "../../config/env.js";
 import {
   requestEmbedding,
   triggerDrainInBackground,
@@ -28,6 +29,8 @@ import {
   revokeReputation,
 } from "../../services/reputation/reputation.js";
 import { hybridSearchDoubts } from "../../services/search/hybridSearch.js";
+import { rankByFacultyAnswerSignals } from "../../services/search/suggestionRanking.js";
+import { getDoubtAnswerSignals } from "../../repositories/searchRepository.js";
 import {
   AttachmentError,
   bindPostAttachments,
@@ -95,11 +98,20 @@ export const getSimilarDoubtSuggestions = async (
       subject,
       semester,
       excludeId,
-      limit,
+      limit: 20,
+      minimumSimilarity: GROUNDING_SIMILARITY_THRESHOLD,
     });
 
+    const answerSignals = await getDoubtAnswerSignals(
+      doubts.map((doubt) => doubt.id),
+    );
+    const rankedDoubts = rankByFacultyAnswerSignals(doubts, answerSignals);
+    const answerSignalsById = new Map(
+      answerSignals.map((signal) => [signal.id, signal]),
+    );
+
     res.json({
-      suggestions: doubts.map((doubt) => ({
+      suggestions: rankedDoubts.slice(0, limit).map((doubt) => ({
         id: doubt.id,
         title: doubt.title,
         subject: doubt.subject,
@@ -108,6 +120,12 @@ export const getSimilarDoubtSuggestions = async (
         answerCount: doubt._count.answers,
         createdAt: doubt.createdAt.toISOString(),
         matchedKeywords: doubt.matchedKeywords,
+        hasFacultyVerifiedAnswer:
+          answerSignalsById.get(doubt.id)?.hasFacultyVerifiedAnswer ?? false,
+        hasFacultyApprovedAnswer:
+          answerSignalsById.get(doubt.id)?.hasFacultyApprovedAnswer ?? false,
+        hasFacultyResponse:
+          answerSignalsById.get(doubt.id)?.hasFacultyResponse ?? false,
       })),
       // Additive fields; existing clients ignore them.
       retrievers: used,

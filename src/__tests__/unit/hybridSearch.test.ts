@@ -177,4 +177,32 @@ describe("hybridSearchDoubts", () => {
 
     expect(result.doubts.length).toBeLessThanOrEqual(2);
   });
+
+  it("filters weak suggestions while retaining relevant semantic or lexical matches", async () => {
+    const candidates = [
+      row("semantic", "Naive Bayes classifier"),
+      row("lexical", "Naive Bayes probability"),
+      row("unrelated", "Cache placement strategy"),
+    ];
+    searchRepo.fetchKeywordCandidates.mockResolvedValue(candidates);
+    searchRepo.fullTextSearchDoubts.mockResolvedValue([
+      { id: "semantic", rank: 0.5 },
+      { id: "lexical", rank: 0.4 },
+      { id: "unrelated", rank: 0.3 },
+    ]);
+    embeddingRepo.findSimilarDoubts.mockResolvedValue([
+      { id: "semantic", distance: 0.3 },
+      { id: "unrelated", distance: 0.7 },
+    ]);
+
+    const result = await hybridSearchDoubts(
+      "Probability Naive Bayes classifier",
+      { minimumSimilarity: 0.45 },
+    );
+
+    expect(result.doubts.map((doubt) => doubt.id)).toEqual([
+      "semantic",
+      "lexical",
+    ]);
+  });
 });

@@ -114,8 +114,15 @@ describe("escalation ladder", () => {
     expect(updateData().slaDueAt.getTime()).toBeGreaterThan(Date.now());
   });
 
-  it("hands over to the super admin at the cap", async () => {
-    arrange([overdue({ escalationCount: 1 })]);
+  it("hands over to the super admin at the cap, unassigns and records the handoff", async () => {
+    arrange([
+      overdue({
+        escalationCount: 1,
+        assignedToId: "faculty-1",
+        assignedTo: { id: "faculty-1", name: "Faculty One" },
+        assignmentHistory: [],
+      }),
+    ]);
 
     const result = await runSlaSweep();
 
@@ -123,6 +130,20 @@ describe("escalation ladder", () => {
     expect(updateData().status).toBe("ESCALATED_TO_SUPERADMIN");
     // Nothing escalates past the top, so no clock runs there.
     expect(updateData().slaDueAt).toBeNull();
+    expect(updateData().assignedAt).toBeNull();
+    expect(updateData().assignedTo).toEqual({ disconnect: true });
+    expect(updateData().assignmentHistory).toMatchObject([
+      {
+        fromAssigneeId: "faculty-1",
+        fromAssigneeName: "Faculty One",
+        toAssigneeId: null,
+        toAssigneeName: null,
+        mode: "AUTO",
+      },
+    ]);
+    expect(
+      notifications.createNotification.mock.calls.map((call) => call[0].userId),
+    ).toContain("faculty-1");
   });
 
   it("notifies only super admins once it reaches the top", async () => {

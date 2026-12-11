@@ -52,7 +52,8 @@ admin, incrementing the counter the admin queue already sorts by.
   worse than one honest default.
 - **Business hours / holiday calendars.** A 24-hour SLA is 24 wall-clock hours. Campus holidays
   are real and this is not the release to model them in.
-- **Reassignment on breach.** Escalation raises visibility; a human still decides who picks it up.
+- **Automatic reassignment on breach.** A top-level escalation is unassigned and placed in the
+  Super Admin queue; a Super Admin chooses the next faculty member.
 - **A frontend SLA dashboard.** The roadmap scopes CC-31 to the backend. `slaDueAt` ships in the
   existing complaint responses so a later frontend can show it without another migration.
 
@@ -136,7 +137,8 @@ One step added to the existing consolidated `dailyHandler` in `src/routes/intern
 1. `escalationCount += 1`, `lastEscalationAt = now`.
 2. Notify — assignee and admins on a resolution breach, admins on an assignment breach. Both go
    through `createNotification`, so CC-40 emails them for free.
-3. After `SLA_MAX_ESCALATIONS`, move to `ESCALATED_TO_SUPERADMIN` and notify super admins.
+3. After `SLA_MAX_ESCALATIONS`, unassign the complaint, move it to
+   `ESCALATED_TO_SUPERADMIN`, record the handoff, and notify super admins.
 4. Push `slaDueAt` forward by the cooldown, so the next sweep does not re-fire immediately.
 
 Separately, `PENDING_CONFIRMATION` complaints older than `SLA_CONFIRMATION_REMINDER_HOURS` get a
@@ -186,6 +188,7 @@ has never had SLAs starts its clock today rather than declaring everything a fai
 16. A notification failure does not stop the remaining complaints being processed.
 17. The backfill never sets a deadline less than 24 hours out.
 18. `slaDueAt` appears in the student and admin complaint responses.
+19. A top-level escalation has no faculty assignee and can be reassigned by a Super Admin.
 
 ## Test plan
 

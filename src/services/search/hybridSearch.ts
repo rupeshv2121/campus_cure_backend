@@ -17,11 +17,17 @@ import {
 } from "../../repositories/searchRepository.js";
 import { findSimilarDoubts } from "../../repositories/embeddingRepository.js";
 import { getEmbeddingProvider } from "../ai/embeddings/index.js";
-import { keywordRank, scoreByKeyword } from "./keywordRetriever.js";
+import {
+  extractKeywords,
+  keywordRank,
+  scoreByKeyword,
+} from "./keywordRetriever.js";
 import { reciprocalRankFusion, type RetrieverResult } from "./rrf.js";
 
 export interface HybridSearchOptions extends SearchFilters {
   limit?: number;
+  /** Similarity floor for user-facing duplicate suggestions. */
+  minimumSimilarity?: number;
   /** Escape hatch for the evaluation harness. */
   retrievers?: Array<"keyword" | "fts" | "vector">;
 }
@@ -124,6 +130,7 @@ export const hybridSearchDoubts = async (
     : [];
 
   const vector = enabled.has("vector") ? await embedQuery(query) : null;
+  const similarVectorIds = new Set<string>();
 
   const results = (
     await Promise.all([
@@ -136,16 +143,39 @@ export const hybridSearchDoubts = async (
           )
         : null,
       vector
-        ? safely("vector", async () =>
-            (
-              await findSimilarDoubts(vector, { ...filters, limit: 20 })
-            ).map((r) => r.id),
-          )
+        ? safely("vector", async () => {
+            const matches = await findSimilarDoubts(vector, {
+              ...filters,
+              limit: 20,
+            });
+            const maxDistance =
+              options.minimumSimilarity === undefined
+                ? undefined
+                : 1 - options.minimumSimilarity;
+
+            for (const match of matches) {
+              if (maxDistance === undefined || match.distance <= maxDistance) {
+                similarVectorIds.add(match.id);
+              }
+            }
+
+            return matches
+              .filter(
+                (match) =>
+                  maxDistance === undefined || match.distance <= maxDistance,
+              )
+              .map((match) => match.id);
+          })
         : null,
     ])
   ).filter((result): result is RetrieverResult => result !== null);
 
-  const fused = reciprocalRankFusion(results, { limit });
+  const fused = reciprocalRankFusion(results, {
+    limit:
+      options.minimumSimilarity === undefined
+        ? limit
+        : Math.max(limit, 20),
+  });
 
   // Rows already fetched for the keyword pass are reused; only ids that came
   // solely from fts/vector need a second query.
@@ -156,11 +186,32 @@ export const hybridSearchDoubts = async (
   const keywordMeta = new Map(
     scoreByKeyword(query, candidates).map((c) => [c.id, c.matchedKeywords]),
   );
+  const queryKeywordCount = extractKeywords(query).length;
+  const minimumMatchedKeywords = Math.min(
+    2,
+    Math.ceil(queryKeywordCount / 2),
+  );
+  const keywordQualifiedIds = new Set(
+    [...keywordMeta.entries()]
+      .filter(([, matchedKeywords]) =>
+        minimumMatchedKeywords > 0
+          ? matchedKeywords.length >= minimumMatchedKeywords
+          : false,
+      )
+      .map(([id]) => id),
+  );
 
   const doubts = fused
     .map((f) => {
       const row = known.get(f.id);
       if (!row) return null;
+      if (
+        options.minimumSimilarity !== undefined &&
+        !similarVectorIds.has(row.id) &&
+        !keywordQualifiedIds.has(row.id)
+      ) {
+        return null;
+      }
       return { ...row, matchedKeywords: keywordMeta.get(f.id) ?? [] };
     })
     .filter((row): row is DoubtCandidate & { matchedKeywords: string[] } =>

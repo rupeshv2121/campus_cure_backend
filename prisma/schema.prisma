@@ -306,6 +306,8 @@ model Complaint {
   raisedById              String
   assignedToId            String?
   resolutionNote          String?
+  /// Each submitted resolution attempt, preserved with its responder and student verdict.
+  resolutionHistory       Json                        @default("[]")
   resolutionDate          DateTime?
   studentConfirmed        Boolean                     @default(false)
   studentConfirmationDate DateTime?
