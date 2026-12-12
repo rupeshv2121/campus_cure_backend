@@ -136,8 +136,8 @@ conflating them would surprise someone who only wanted to stop the emails.
 ### Export
 
 `GET /api/me/data-export` returns everything held about the caller as JSON: profile, complaints,
-doubts, answers, notifications, consent history, and the audit entries where they are the actor
-or the target.
+doubts, answers, notifications, chat memberships and messages they sent, read receipts, consent
+history, and the audit entries where they are the actor or the target.
 
 Never included: the password hash, the encrypted face template, refresh token hashes, challenge
 nonces. Exporting a credential to whoever is logged in is how a portability feature becomes an
@@ -152,6 +152,7 @@ A sweep in the existing daily cron, with per-table limits:
 |---|---|---|
 | `Notification` | 180 days | Read or not, a six-month-old bell item has no use |
 | `DoubtView` | 90 days | Only feeds a view counter that is already denormalised |
+| `ChatReadReceipt` | 90 days | Read details are useful for a limited time, not indefinitely |
 | `EmailOutbox` (`SENT`) | 90 days | Delivery evidence; the body contains personal data |
 | `EmailOutbox` (`FAILED`) | 365 days | Diagnosis needs longer |
 | `AuditLog` | **never** | The whole point of it |
@@ -167,6 +168,7 @@ complaints system must not have.
 | `DPDP_POLICY_VERSION` | `2026-09-21` |
 | `RETENTION_NOTIFICATION_DAYS` | `180` |
 | `RETENTION_DOUBT_VIEW_DAYS` | `90` |
+| `RETENTION_CHAT_RECEIPT_DAYS` | `90` |
 | `RETENTION_EMAIL_SENT_DAYS` | `90` |
 | `RETENTION_EMAIL_FAILED_DAYS` | `365` |
 | `RETENTION_ENABLED` | `true` |
@@ -193,6 +195,7 @@ complaints system must not have.
 18. Retention deletes notifications past the limit and keeps newer ones.
 19. Retention never deletes complaints, doubts, answers or audit rows.
 20. With `RETENTION_ENABLED=false` the sweep returns zeroes without querying.
+21. Erasure redacts sent chat content and removes the erased user's read receipts.
 
 ## Test plan
 

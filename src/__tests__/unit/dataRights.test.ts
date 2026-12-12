@@ -34,6 +34,10 @@ const db = vi.hoisted(() => {
       refreshToken: model(),
       faceChallenge: model(),
       emailOutbox: model(),
+      conversationMember: model(),
+      chatMessage: model(),
+      chatReadReceipt: model(),
+      hiddenChatMessage: model(),
       studentProfile: model(),
       facultyProfile: model(),
       auditLog: model(),
@@ -190,6 +194,7 @@ describe("exportUserData", () => {
     expect(data).toHaveProperty("doubts");
     expect(data).toHaveProperty("answers");
     expect(data).toHaveProperty("consent");
+    expect(data).toHaveProperty("chat");
   });
 
   it("includes both sides of the audit trail", async () => {
@@ -288,12 +293,25 @@ describe("eraseUser", () => {
       "refreshToken",
       "faceChallenge",
       "consentRecord",
+      "chatReadReceipt",
+      "hiddenChatMessage",
     ] as const) {
       expect(
         db.prisma[model].deleteMany,
         `${model} should be deleted`,
       ).toHaveBeenCalled();
     }
+  });
+
+  it("redacts sent chat messages when erasing the account", async () => {
+    await eraseUser("u-1");
+
+    expect(db.prisma.chatMessage.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { senderId: "u-1", deletedAt: null },
+        data: expect.objectContaining({ content: "", deletedAt: expect.any(Date) }),
+      }),
+    );
   });
 
   it("deletes queued and sent mail addressed to them", async () => {

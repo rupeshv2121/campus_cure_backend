@@ -29,6 +29,7 @@ export const EMAILS_BY_TYPE: Record<NotificationType, boolean> = {
   [NotificationType.DOUBT_ANSWER]: true,
   [NotificationType.DOUBT_ACCEPTED]: true,
   [NotificationType.ANSWER_UPVOTED]: false,
+  [NotificationType.CHAT_MESSAGE]: false,
   [NotificationType.GENERAL]: false,
 };
 

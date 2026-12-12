@@ -11,6 +11,7 @@ import { EmailStatus } from "@prisma/client";
 import { prisma } from "../../config/database.js";
 import {
   RETENTION_DOUBT_VIEW_DAYS,
+  RETENTION_CHAT_RECEIPT_DAYS,
   RETENTION_EMAIL_FAILED_DAYS,
   RETENTION_EMAIL_SENT_DAYS,
   RETENTION_ENABLED,
@@ -20,6 +21,7 @@ import {
 export interface RetentionResult {
   notifications: number;
   doubtViews: number;
+  chatReadReceipts: number;
   sentEmails: number;
   failedEmails: number;
 }
@@ -45,6 +47,7 @@ export const runRetentionSweep = async (): Promise<RetentionResult> => {
   const result: RetentionResult = {
     notifications: 0,
     doubtViews: 0,
+    chatReadReceipts: 0,
     sentEmails: 0,
     failedEmails: 0,
   };
@@ -60,6 +63,11 @@ export const runRetentionSweep = async (): Promise<RetentionResult> => {
     where: { viewedAt: { lt: cutoff(RETENTION_DOUBT_VIEW_DAYS) } },
   });
   result.doubtViews = views.count;
+
+  const receipts = await prisma.chatReadReceipt.deleteMany({
+    where: { readAt: { lt: cutoff(RETENTION_CHAT_RECEIPT_DAYS) } },
+  });
+  result.chatReadReceipts = receipts.count;
 
   // Sent mail is delivery evidence, and the body holds personal data.
   const sent = await prisma.emailOutbox.deleteMany({

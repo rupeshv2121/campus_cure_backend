@@ -554,6 +554,10 @@ export const RETENTION_DOUBT_VIEW_DAYS = Number(
   process.env.RETENTION_DOUBT_VIEW_DAYS ?? 90,
 );
 
+export const RETENTION_CHAT_RECEIPT_DAYS = Number(
+  process.env.RETENTION_CHAT_RECEIPT_DAYS ?? 90,
+);
+
 /** Sent mail is delivery evidence, and the body contains personal data. */
 export const RETENTION_EMAIL_SENT_DAYS = Number(
   process.env.RETENTION_EMAIL_SENT_DAYS ?? 90,

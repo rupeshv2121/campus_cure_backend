@@ -5,6 +5,7 @@ import authRoutes from "./auth.js";
 import facultyRoutes from "./faculty.js";
 import internalRoutes from "./internal.js";
 import notificationRoutes from "./notifications.js";
+import messageRoutes from "./messages.js";
 import studentRoutes from "./students.js";
 import staffRoutes from "./staff.js";
 import privacyRoutes from "./privacy.js";
@@ -24,6 +25,7 @@ router.use("/api/faculty", facultyRoutes);
 router.use("/api/admin", adminRoutes);
 router.use("/api/chat", chatRoutes);
 router.use("/api/notifications", notificationRoutes);
+router.use("/api/messages", messageRoutes);
 // CC-64: consent, export and erasure. Always the caller's own data.
 router.use("/api/me", privacyRoutes);
 // CC-25: reputation, rank and the leaderboard.

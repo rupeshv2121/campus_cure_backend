@@ -7,82 +7,87 @@ datasource db {
 }
 
 model User {
-  name               String
-  email              String            @unique
-  password           String
-  userID             String            @unique @map("username")
-  university         String            @default("UNSPECIFIED")
-  isActive           Boolean           @default(false)
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
-  id                 String            @id @default(uuid())
-  role               Role
-  approvalStatus     ApprovalStatus
+  name                    String
+  email                   String               @unique
+  password                String
+  userID                  String               @unique @map("username")
+  university              String               @default("UNSPECIFIED")
+  isActive                Boolean              @default(false)
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+  id                      String               @id @default(uuid())
+  role                    Role
+  approvalStatus          ApprovalStatus
   /// CC-60. DEPRECATED and cleared by encryptFaceDescriptors.ts. Kept only so
   /// the one-time migration script has something to read. Never written again.
-  faceDescriptor     Float[]           @default([])
+  faceDescriptor          Float[]              @default([])
   /// CC-60. AES-256-GCM, "iv:tag:ciphertext" in base64. Biometric template
   /// data is regulated under the DPDP Act and, unlike a password, cannot be
   /// changed by its subject once leaked. GCM rather than CBC because it
   /// authenticates: a tampered template fails to decrypt instead of silently
   /// comparing against modified data.
-  faceDescriptorEnc  String?
-  adminProfile       AdminProfile?
-  answers            Answer[]
-  moderatedAnswers   Answer[]          @relation("ModeratedAnswers")
-  answerUpvotes      AnswerUpvote[]
-  assignedComplaints Complaint[]       @relation("AssignedComplaints")
-  raisedComplaints   Complaint[]       @relation("RaisedComplaints")
-  doubts             Doubt[]
-  doubtViews         DoubtView[]
-  doubtUpvotes       DoubtUpvote[]
-  facultyProfile     FacultyProfile?
-  studentProfile     StudentProfile?
-  notifications      Notification[]
+  faceDescriptorEnc       String?
+  adminProfile            AdminProfile?
+  answers                 Answer[]
+  moderatedAnswers        Answer[]             @relation("ModeratedAnswers")
+  answerUpvotes           AnswerUpvote[]
+  assignedComplaints      Complaint[]          @relation("AssignedComplaints")
+  raisedComplaints        Complaint[]          @relation("RaisedComplaints")
+  doubts                  Doubt[]
+  doubtViews              DoubtView[]
+  doubtUpvotes            DoubtUpvote[]
+  facultyProfile          FacultyProfile?
+  studentProfile          StudentProfile?
+  notifications           Notification[]
   /// CC-40. One switch for all notification email. Transactional only - about
   /// the user's own complaint or their own doubt - so it defaults to on.
-  emailNotifications Boolean           @default(true)
+  emailNotifications      Boolean              @default(true)
   /// CC-40. Random per user and deliberately NOT derived from the id: an
   /// unsubscribe link travels in clear text through mail servers, logs and
   /// forwarded messages, so it must not expose or be forgeable from anything
   /// else. Minted lazily on the first email.
-  unsubscribeToken   String?           @unique
-  refreshTokens      RefreshToken[]
-  attachments        Attachment[]
-  doubtBookmarks     DoubtBookmark[]
-  faceChallenges     FaceChallenge[]
+  unsubscribeToken        String?              @unique
+  refreshTokens           RefreshToken[]
+  attachments             Attachment[]
+  doubtBookmarks          DoubtBookmark[]
+  faceChallenges          FaceChallenge[]
   /// CC-62. TOTP secret, AES-256-GCM under MFA_ENCRYPTION_KEY. Null = 2FA off.
-  totpSecretEnc        String?
+  totpSecretEnc           String?
   /// CC-62. Set when 2FA was confirmed with a working code.
-  totpEnabledAt        DateTime?
+  totpEnabledAt           DateTime?
   /// CC-62. Secret shown during setup, promoted only once a code proves the
   /// authenticator app has it. Never used to log in.
-  totpPendingSecretEnc String?
+  totpPendingSecretEnc    String?
   /// CC-62. Last accepted 30-second step, so one code cannot be used twice.
-  totpLastStep         Int?
-  recoveryCodes        RecoveryCode[]
-  mfaChallenges        MfaChallenge[]
-  emailLoginCodes      EmailLoginCode[]
-  passwordResetTokens PasswordResetToken[]
-  pushSubscriptions    PushSubscription[]
-  consentRecords     ConsentRecord[]
-  reputationEvents   ReputationEvent[]
+  totpLastStep            Int?
+  recoveryCodes           RecoveryCode[]
+  mfaChallenges           MfaChallenge[]
+  emailLoginCodes         EmailLoginCode[]
+  passwordResetTokens     PasswordResetToken[]
+  pushSubscriptions       PushSubscription[]
+  consentRecords          ConsentRecord[]
+  reputationEvents        ReputationEvent[]
+  createdConversations    Conversation[]       @relation("ConversationCreator")
+  conversationMemberships ConversationMember[]
+  sentChatMessages        ChatMessage[]        @relation("ChatMessageSender")
+  chatReadReceipts        ChatReadReceipt[]    @relation("ChatReceiptReader")
+  hiddenChatMessages      HiddenChatMessage[]  @relation("HiddenMessageUser")
   /// CC-42. Set once the user has messaged the bot with their link code.
   /// Telegram will not let a bot message someone who has not messaged it
   /// first, which makes opt-in structural rather than a checkbox.
-  telegramChatId     String?
+  telegramChatId          String?
   /// SHA-256 of the linking code, never the code. Possession of the database
   /// must not be possession of a credential - same reasoning as CC-01b.
-  telegramLinkHash   String?
-  telegramLinkExpiry DateTime?
+  telegramLinkHash        String?
+  telegramLinkExpiry      DateTime?
   /// CC-25. Denormalised total. ReputationEvent is the truth - this exists so
   /// a leaderboard is one indexed sort rather than an aggregate over a ledger.
-  reputation         Int               @default(0)
+  reputation              Int                  @default(0)
   /// CC-64. Set when the data principal exercised their right to erasure.
   /// The row survives as a tombstone because deleting it is impossible
   /// (foreign keys) and undesirable (a doubt with twelve answers is not only
   /// its author's data).
-  erasedAt           DateTime?
+  erasedAt                DateTime?
 }
 
 model StudentProfile {
@@ -111,22 +116,22 @@ model StudentProfile {
 /// accuracy alone is a worse trade than a name that is slightly wrong -
 /// the same call already recorded on EmailOutbox.
 model FacultyProfile {
-  id           String   @id @default(uuid())
-  userId       String   @unique
-  department   String
-  branch       String
-  phoneNumber  String
-  address      String
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  department        String
+  branch            String
+  phoneNumber       String
+  address           String
   /// Existed before CC-27 and was settable, but nothing ever READ it: the
   /// assignment list returned every approved faculty member regardless. That
   /// is how a broken fan got routed to a lecturer.
-  isTeaching   Boolean  @default(true)
-  subjects     String[]
+  isTeaching        Boolean  @default(true)
+  subjects          String[]
   /// CC-27. What this person is: "Electrician", "Plumber", "Lab Assistant".
   /// Free text rather than an enum because a college's job titles are not ours
   /// to enumerate, and an unknown title must not be unrepresentable.
   /// Display only - routing uses handlesCategories, which is checkable.
-  staffRole    String?
+  staffRole         String?
   /// CC-27. Which CC-14 complaint categories this person actually handles.
   ///
   /// THE routing field. Empty means "not a routing target", which is the right
@@ -141,11 +146,11 @@ model FacultyProfile {
   /// need, but consent is what separates the two - so this is off until the
   /// person turns it on, and a profile that is off is invisible to the
   /// directory rather than merely redacted.
-  directoryOptIn Boolean @default(false)
-  doubtsSolved Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  user         User     @relation(fields: [userId], references: [id])
+  directoryOptIn    Boolean  @default(false)
+  doubtsSolved      Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id])
 
   @@index([handlesCategories], type: Gin)
 }
@@ -171,30 +176,30 @@ model AdminProfile {
 }
 
 model Doubt {
-  id                String                      @id @default(uuid())
-  title             String
-  description       String
+  id                   String                      @id @default(uuid())
+  title                String
+  description          String
   /// CC-23. TEXT rows predate the editor and render through CC-22's plain-text
   /// path. Branching on this column rather than sniffing the content matters:
   /// "does it start with <" is wrong for anyone who legitimately types one.
-  descriptionFormat ContentFormat               @default(TEXT)
-  semester          Int
-  subject           String
+  descriptionFormat    ContentFormat               @default(TEXT)
+  semester             Int
+  subject              String
   /// As the author typed it. Never overwritten and never rendered directly:
   /// display goes through the vocabulary's canonical casing (CC-20).
-  labels            String[]
+  labels               String[]
   /// CC-20. Derived from `labels` on every write. Never user-supplied, never
   /// rendered: it is the lookup key that filtering, aggregation and canonical
   /// display all match on. `labels` remains the source of truth - if the two
   /// ever disagree, `labels` is right and this is stale.
-  labelsNormalized  String[]                    @default([])
-  postedById        String
-  status            DoubtStatus                 @default(OPEN)
-  views             Int                         @default(0)
-  upVoteCount       Int                         @default(0)
-  answerCount       Int                         @default(0)
-  acceptedAnswerId  String?
-  edited            Boolean                     @default(false)
+  labelsNormalized     String[]                    @default([])
+  postedById           String
+  status               DoubtStatus                 @default(OPEN)
+  views                Int                         @default(0)
+  upVoteCount          Int                         @default(0)
+  answerCount          Int                         @default(0)
+  acceptedAnswerId     String?
+  edited               Boolean                     @default(false)
   /// CC-50. True when the description was transcribed from a photograph by a
   /// vision model rather than typed. The student always edits and submits it
   /// themselves, so this is not a claim about authorship - it is a warning to
@@ -202,28 +207,28 @@ model Doubt {
   /// cannot: a misread exponent produces a question that is answerable but not
   /// the one that was asked, and only the attached original shows the
   /// difference.
-  transcribedFromImage Boolean                  @default(false)
+  transcribedFromImage Boolean                     @default(false)
   /// The vision model that produced it. Kept for the same reason
   /// `embeddingModel` is kept: when a transcription turns out to be wrong,
   /// "which model read this" is the first question.
   transcriptionModel   String?
-  createdAt         DateTime                    @default(now())
-  updatedAt         DateTime                    @updatedAt
-  editHistory       Json                        @default("[]")
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+  editHistory          Json                        @default("[]")
   /// CC-10. Prisma has no native vector type, so this is invisible to the typed
   /// client: all reads and writes go through src/repositories/embeddingRepository.ts.
   /// NEVER select this implicitly - it is ~1.5KB per row.
-  embedding         Unsupported("vector(384)")?
+  embedding            Unsupported("vector(384)")?
   /// The model that produced `embedding`. Vectors from different models are not
   /// comparable, so a model change is a detectable backfill, not silent corruption.
-  embeddingModel    String?
-  embeddingVersion  Int                         @default(1)
-  embeddedAt        DateTime?
-  answers           Answer[]
-  postedBy          User                        @relation(fields: [postedById], references: [id])
-  doubtViews        DoubtView[]
-  doubtUpvotes      DoubtUpvote[]
-  doubtBookmarks    DoubtBookmark[]
+  embeddingModel       String?
+  embeddingVersion     Int                         @default(1)
+  embeddedAt           DateTime?
+  answers              Answer[]
+  postedBy             User                        @relation(fields: [postedById], references: [id])
+  doubtViews           DoubtView[]
+  doubtUpvotes         DoubtUpvote[]
+  doubtBookmarks       DoubtBookmark[]
 
   @@index([labelsNormalized], type: Gin)
 }
@@ -411,6 +416,77 @@ model EmbeddingJob {
   @@index([status, createdAt])
 }
 
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+model Conversation {
+  id          String               @id @default(uuid())
+  type        ConversationType
+  name        String?
+  directKey   String?              @unique
+  createdById String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  createdBy   User                 @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  members     ConversationMember[]
+  messages    ChatMessage[]
+
+  @@index([updatedAt])
+}
+
+model ConversationMember {
+  id             String       @id @default(uuid())
+  conversationId String
+  userId         String
+  joinedAt       DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId, joinedAt])
+}
+
+model ChatMessage {
+  id             String              @id @default(uuid())
+  conversationId String
+  senderId       String
+  content        String
+  deletedAt      DateTime?
+  createdAt      DateTime            @default(now())
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User                @relation("ChatMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  readReceipts   ChatReadReceipt[]
+  hiddenFor      HiddenChatMessage[]
+
+  @@index([conversationId, createdAt])
+}
+
+model ChatReadReceipt {
+  id        String      @id @default(uuid())
+  messageId String
+  userId    String
+  readAt    DateTime    @default(now())
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User        @relation("ChatReceiptReader", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([userId, readAt])
+}
+
+model HiddenChatMessage {
+  id        String      @id @default(uuid())
+  messageId String
+  userId    String
+  hiddenAt  DateTime    @default(now())
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User        @relation("HiddenMessageUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([userId, hiddenAt])
+}
+
 enum Role {
   STUDENT
   FACULTY
@@ -465,6 +541,7 @@ enum NotificationType {
   DOUBT_ANSWER
   DOUBT_ACCEPTED
   ANSWER_UPVOTED
+  CHAT_MESSAGE
   GENERAL
 }
 

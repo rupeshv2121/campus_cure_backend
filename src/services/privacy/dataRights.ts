@@ -116,6 +116,10 @@ export const exportUserData = async (userId: string) => {
     bookmarks,
     auditAsActor,
     auditAsTarget,
+    chatMemberships,
+    chatMessages,
+    chatReadReceipts,
+    hiddenChatMessages,
   ] = await Promise.all([
     prisma.complaint.findMany({
       where: { raisedById: userId },
@@ -194,6 +198,34 @@ export const exportUserData = async (userId: string) => {
       },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.conversationMember.findMany({
+      where: { userId },
+      select: {
+        joinedAt: true,
+        conversation: {
+          select: { id: true, type: true, name: true, createdAt: true },
+        },
+      },
+    }),
+    prisma.chatMessage.findMany({
+      where: { senderId: userId },
+      select: {
+        id: true,
+        conversationId: true,
+        content: true,
+        deletedAt: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.chatReadReceipt.findMany({
+      where: { userId },
+      select: { messageId: true, readAt: true },
+    }),
+    prisma.hiddenChatMessage.findMany({
+      where: { userId },
+      select: { messageId: true, hiddenAt: true },
+    }),
   ]);
 
   return {
@@ -222,6 +254,12 @@ export const exportUserData = async (userId: string) => {
     bookmarks,
     consent,
     auditTrail: { asActor: auditAsActor, aboutYou: auditAsTarget },
+    chat: {
+      memberships: chatMemberships,
+      sentMessages: chatMessages,
+      readReceipts: chatReadReceipts,
+      hiddenMessages: hiddenChatMessages,
+    },
   };
 };
 
@@ -278,6 +316,20 @@ export const eraseUser = async (userId: string): Promise<ErasureResult> => {
   await count("refreshTokens", prisma.refreshToken.deleteMany({ where: { userId } }));
   await count("faceChallenges", prisma.faceChallenge.deleteMany({ where: { userId } }));
   await count("consentRecords", prisma.consentRecord.deleteMany({ where: { userId } }));
+  await count(
+    "chatReadReceipts",
+    prisma.chatReadReceipt.deleteMany({ where: { userId } }),
+  );
+  await count(
+    "hiddenChatMessages",
+    prisma.hiddenChatMessage.deleteMany({ where: { userId } }),
+  );
+
+  const redactedMessages = await prisma.chatMessage.updateMany({
+    where: { senderId: userId, deletedAt: null },
+    data: { content: "", deletedAt: erasedAt },
+  });
+  deleted.chatMessagesRedacted = redactedMessages.count;
 
   // Queued and sent mail carries both the address and the message body.
   if (existing.email) {

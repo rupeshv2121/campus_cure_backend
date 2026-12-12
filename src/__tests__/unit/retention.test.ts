@@ -19,6 +19,7 @@ const db = vi.hoisted(() => {
     prisma: {
       notification: model(),
       doubtView: model(),
+      chatReadReceipt: model(),
       emailOutbox: model(),
       complaint: model(),
       doubt: model(),
@@ -33,6 +34,7 @@ const env = vi.hoisted(() => ({
   RETENTION_ENABLED: true,
   RETENTION_NOTIFICATION_DAYS: 180,
   RETENTION_DOUBT_VIEW_DAYS: 90,
+  RETENTION_CHAT_RECEIPT_DAYS: 90,
   RETENTION_EMAIL_SENT_DAYS: 90,
   RETENTION_EMAIL_FAILED_DAYS: 365,
 }));
@@ -72,6 +74,7 @@ describe("runRetentionSweep", () => {
     await expect(runRetentionSweep()).resolves.toEqual({
       notifications: 0,
       doubtViews: 0,
+      chatReadReceipts: 0,
       sentEmails: 0,
       failedEmails: 0,
     });
@@ -95,6 +98,11 @@ describe("runRetentionSweep", () => {
     expect(
       daysAgo(
         argOf(db.prisma.doubtView.deleteMany, 0).where.viewedAt.lt,
+      ),
+    ).toBe(90);
+    expect(
+      daysAgo(
+        argOf(db.prisma.chatReadReceipt.deleteMany, 0).where.readAt.lt,
       ),
     ).toBe(90);
   });
