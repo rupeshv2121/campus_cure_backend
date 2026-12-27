@@ -315,6 +315,17 @@ export const eraseUser = async (userId: string): Promise<ErasureResult> => {
   await count("answerUpvotes", prisma.answerUpvote.deleteMany({ where: { userId } }));
   await count("refreshTokens", prisma.refreshToken.deleteMany({ where: { userId } }));
   await count("faceChallenges", prisma.faceChallenge.deleteMany({ where: { userId } }));
+  await count("recoveryCodes", prisma.recoveryCode.deleteMany({ where: { userId } }));
+  await count("mfaChallenges", prisma.mfaChallenge.deleteMany({ where: { userId } }));
+  await count("emailLoginCodes", prisma.emailLoginCode.deleteMany({ where: { userId } }));
+  await count(
+    "passwordResetTokens",
+    prisma.passwordResetToken.deleteMany({ where: { userId } }),
+  );
+  await count(
+    "pushSubscriptions",
+    prisma.pushSubscription.deleteMany({ where: { userId } }),
+  );
   await count("consentRecords", prisma.consentRecord.deleteMany({ where: { userId } }));
   await count(
     "chatReadReceipts",
@@ -373,9 +384,16 @@ export const eraseUser = async (userId: string): Promise<ErasureResult> => {
       // Biometric data has no retention justification whatsoever.
       faceDescriptorEnc: null,
       faceDescriptor: [],
+      totpSecretEnc: null,
+      totpEnabledAt: null,
+      totpPendingSecretEnc: null,
+      totpLastStep: null,
       isActive: false,
       emailNotifications: false,
       unsubscribeToken: null,
+      telegramChatId: null,
+      telegramLinkHash: null,
+      telegramLinkExpiry: null,
       erasedAt,
     },
     select: { id: true },

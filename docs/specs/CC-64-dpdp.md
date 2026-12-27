@@ -86,6 +86,8 @@ the rows that are purely personal are deleted outright.
 | `User.name`, `email`, `userID` | Replaced with `deleted-<short id>` values |
 | `User.password` | Replaced with an unusable random hash |
 | `User.faceDescriptorEnc` | **Deleted** — biometric, no reason to keep |
+| TOTP secrets, recovery codes, MFA/email-login challenges, password-reset tokens | **Deleted or cleared** — authentication credentials and pending access flows |
+| Push subscriptions and Telegram link identifiers | **Deleted or cleared** — stop further delivery and unlink external notifications |
 | `StudentProfile` / `FacultyProfile` | Phone, address, guardian name and phone **cleared** |
 | Doubts, answers, complaints | **Kept**, authored by the tombstone account |
 | Complaint description | **Kept** — it describes a room, not a person |
@@ -196,6 +198,8 @@ complaints system must not have.
 19. Retention never deletes complaints, doubts, answers or audit rows.
 20. With `RETENTION_ENABLED=false` the sweep returns zeroes without querying.
 21. Erasure redacts sent chat content and removes the erased user's read receipts.
+22. Erasure clears MFA secrets and deletes recovery codes, pending challenges, password-reset tokens,
+    push subscriptions, and Telegram link identifiers.
 
 ## Test plan
 

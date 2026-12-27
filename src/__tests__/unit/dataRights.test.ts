@@ -33,6 +33,11 @@ const db = vi.hoisted(() => {
       answerUpvote: model(),
       refreshToken: model(),
       faceChallenge: model(),
+      recoveryCode: model(),
+      mfaChallenge: model(),
+      emailLoginCode: model(),
+      passwordResetToken: model(),
+      pushSubscription: model(),
       emailOutbox: model(),
       conversationMember: model(),
       chatMessage: model(),
@@ -261,6 +266,33 @@ describe("eraseUser", () => {
     expect(erasedData().faceDescriptor).toEqual([]);
   });
 
+  it("clears authentication and delivery credentials", async () => {
+    await eraseUser("u-1");
+
+    expect(erasedData()).toMatchObject({
+      totpSecretEnc: null,
+      totpEnabledAt: null,
+      totpPendingSecretEnc: null,
+      totpLastStep: null,
+      telegramChatId: null,
+      telegramLinkHash: null,
+      telegramLinkExpiry: null,
+    });
+
+    for (const model of [
+      "recoveryCode",
+      "mfaChallenge",
+      "emailLoginCode",
+      "passwordResetToken",
+      "pushSubscription",
+    ] as const) {
+      expect(
+        db.prisma[model].deleteMany,
+        `${model} should be deleted`,
+      ).toHaveBeenCalledWith({ where: { userId: "u-1" } });
+    }
+  });
+
   it("makes the account unusable", async () => {
     await eraseUser("u-1");
 
@@ -292,6 +324,11 @@ describe("eraseUser", () => {
       "answerUpvote",
       "refreshToken",
       "faceChallenge",
+      "recoveryCode",
+      "mfaChallenge",
+      "emailLoginCode",
+      "passwordResetToken",
+      "pushSubscription",
       "consentRecord",
       "chatReadReceipt",
       "hiddenChatMessage",
