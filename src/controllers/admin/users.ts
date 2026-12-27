@@ -16,6 +16,7 @@ import {
   auditFromRequest
 } from "../../services/audit/auditLog.js";
 import type { AuthRequest } from "../../types/index.js";
+import { revokeAllForUser } from "../../services/auth/refreshTokens.js";
 
 // 11. Get Pending Students (Admin)
 export const getPendingStudents = async (
@@ -187,8 +188,12 @@ export const rejectUser = async (
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },
-      data: { approvalStatus: ApprovalStatus.REJECTED },
+      data: {
+        approvalStatus: ApprovalStatus.REJECTED,
+        isActive: false,
+      },
     });
+    await revokeAllForUser(userId);
 
     // Update admin stats
     if (req.user!.role === Role.ADMIN || req.user!.role === Role.SUPER_ADMIN) {
@@ -404,8 +409,16 @@ export const updateUserApprovalStatus = async (
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },
-      data: { approvalStatus },
+      data: {
+        approvalStatus,
+        ...(approvalStatus === ApprovalStatus.APPROVED
+          ? {}
+          : { isActive: false }),
+      },
     });
+    if (approvalStatus !== ApprovalStatus.APPROVED) {
+      await revokeAllForUser(userId);
+    }
 
     // Update admin stats
     if (req.user!.role === Role.ADMIN || req.user!.role === Role.SUPER_ADMIN) {

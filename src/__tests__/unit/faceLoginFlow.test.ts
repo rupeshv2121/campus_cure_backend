@@ -78,7 +78,7 @@ const arrangeVerify = () => {
   stub("user", "findUnique").mockResolvedValueOnce(
     account({ faceDescriptorEnc: encryptDescriptor(descriptor(1)) }),
   );
-  stub("user", "update").mockResolvedValue({ id: "user-1" });
+  stub("user", "updateMany").mockResolvedValue({ count: 1 });
   stub("refreshToken", "create").mockResolvedValue({ id: "rt-1" });
 };
 
@@ -107,7 +107,7 @@ describe("the removed 1:N endpoint", () => {
 describe("password step", () => {
   it("issues tokens directly when no face is enrolled", async () => {
     setLoginUser(account() as never);
-    stub("user", "update").mockResolvedValue({ id: "user-1" });
+    stub("user", "updateMany").mockResolvedValue({ count: 1 });
 
     const res = await request(app)
       .post("/api/auth/login")

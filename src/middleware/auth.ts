@@ -1,4 +1,4 @@
-import { Role } from "@prisma/client";
+import { ApprovalStatus, Role } from "@prisma/client";
 import type { NextFunction, Response } from "express";
 import jwt from "jsonwebtoken";
 import { JWT_SECRET, prisma } from "../config/database.js";
@@ -31,8 +31,12 @@ export const authenticate = async (
       where: { id: decoded.id },
     });
 
-    if (!user || !user.isActive) {
-      res.status(401).json({ error: "User not found or inactive" });
+    if (
+      !user ||
+      !user.isActive ||
+      user.approvalStatus !== ApprovalStatus.APPROVED
+    ) {
+      res.status(401).json({ error: "Account is not active or approved." });
       return;
     }
 

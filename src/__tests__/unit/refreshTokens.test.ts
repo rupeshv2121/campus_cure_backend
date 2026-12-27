@@ -38,7 +38,7 @@ const storedToken = (over: Record<string, unknown> = {}) => ({
   userId: USER,
   expiresAt: new Date(Date.now() + 86_400_000),
   revokedAt: null,
-  user: { isActive: true },
+  user: { isActive: true, approvalStatus: "APPROVED" },
   ...over,
 });
 
@@ -164,6 +164,25 @@ describe("rotateRefreshToken", () => {
     expect(result).toEqual({ ok: false, reason: "user_inactive" });
     expect(db.prisma.refreshToken.create).not.toHaveBeenCalled();
   });
+
+  it.each(["PENDING", "REJECTED"])(
+    "rejects and revokes refresh tokens for a %s user",
+    async (approvalStatus) => {
+      db.prisma.refreshToken.findUnique.mockResolvedValue(
+        storedToken({ user: { isActive: true, approvalStatus } }),
+      );
+
+      const result = await rotateRefreshToken("unapproved");
+
+      expect(result).toEqual({ ok: false, reason: "user_unapproved" });
+      expect(db.prisma.refreshToken.create).not.toHaveBeenCalled();
+      expect(db.prisma.refreshToken.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: USER, revokedAt: null },
+        }),
+      );
+    },
+  );
 
   it("checks expiry before issuing anything", async () => {
     db.prisma.refreshToken.findUnique.mockResolvedValue(

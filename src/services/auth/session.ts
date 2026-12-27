@@ -9,7 +9,7 @@
  * session.
  */
 
-import { Role } from "@prisma/client";
+import { ApprovalStatus, Role } from "@prisma/client";
 import type { Request } from "express";
 import jwt from "jsonwebtoken";
 import { JWT_SECRET, prisma } from "../../config/database.js";
@@ -49,13 +49,45 @@ export interface SessionUser {
   erasedAt: Date | null;
 }
 
+export interface IssuedSession {
+  message: string;
+  token: string;
+  refreshToken: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    userID: string;
+    university: string;
+    role: Role;
+    approvalStatus: string;
+    isActive: true;
+  };
+}
+
+export type SessionResult = IssuedSession | { requiresApproval: true };
+
 /** Mint the access and refresh tokens, and mark the user active. */
-export const issueSession = async (req: Request, user: SessionUser) => {
-  await prisma.user.update({
-    where: { id: user.id },
+export const issueSession = async (
+  req: Request,
+  user: SessionUser,
+): Promise<SessionResult> => {
+  if (user.approvalStatus !== ApprovalStatus.APPROVED) {
+    return { requiresApproval: true };
+  }
+
+  const activation = await prisma.user.updateMany({
+    where: {
+      id: user.id,
+      approvalStatus: ApprovalStatus.APPROVED,
+      erasedAt: null,
+    },
     data: { isActive: true },
-    select: { id: true },
   });
+
+  if (activation.count === 0) {
+    return { requiresApproval: true };
+  }
 
   if (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN) {
     await prisma.adminProfile.updateMany({
@@ -108,6 +140,10 @@ export const issueSession = async (req: Request, user: SessionUser) => {
  * the weaker choice to force.
  */
 export const afterFirstFactor = async (req: Request, user: SessionUser) => {
+  if (user.approvalStatus !== ApprovalStatus.APPROVED) {
+    return { requiresApproval: true as const };
+  }
+
   if (TOTP_ENABLED && user.totpEnabledAt) {
     const challenge = await issueMfaChallenge(user.id);
     return {

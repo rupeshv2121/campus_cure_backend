@@ -177,8 +177,23 @@ describe("password step", () => {
     expect(res.body.requiresFace).toBeUndefined();
   });
 
+  it("does not issue a second-factor challenge to a pending account", async () => {
+    setLoginUser(
+      account({ approvalStatus: "PENDING", totpEnabledAt: new Date() }) as never,
+    );
+
+    const res = await post("/api/auth/login")
+      .send({ email: "ravi@example.edu", password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect(res.body.requiresTotp).toBeUndefined();
+    expect(res.body.token).toBeUndefined();
+    expect(stub("mfaChallenge", "create")).not.toHaveBeenCalled();
+  });
+
   it("still issues tokens directly when nothing is enrolled", async () => {
     setLoginUser(account() as never);
+    stub("user", "updateMany").mockResolvedValue({ count: 1 });
 
     const res = await post("/api/auth/login")
       .send({ email: "ravi@example.edu", password: PASSWORD });
@@ -235,12 +250,13 @@ describe("POST /api/auth/2fa/verify", () => {
 
   it("accepts a recovery code, says how many remain, and audits it", async () => {
     stub("mfaChallenge", "findUnique").mockResolvedValueOnce(liveChallenge());
-    stub("user", "findUnique")
-      .mockResolvedValueOnce({ totpSecretEnc: encryptSecret(SECRET), totpLastStep: null })
-      .mockResolvedValueOnce(account({ totpEnabledAt: new Date() }));
+    stub("user", "findUnique").mockResolvedValueOnce(
+      account({ totpEnabledAt: new Date() }),
+    );
     stub("mfaChallenge", "updateMany").mockResolvedValue({ count: 1 });
     stub("recoveryCode", "updateMany").mockResolvedValue({ count: 1 });
     stub("recoveryCode", "count").mockResolvedValue(9);
+    stub("user", "updateMany").mockResolvedValue({ count: 1 });
 
     const res = await verify({ recoveryCode: "abcde-fghjk" });
 

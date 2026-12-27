@@ -51,7 +51,8 @@ export type RotateFailure =
   | "not_found"
   | "expired"
   | "reused"
-  | "user_inactive";
+  | "user_inactive"
+  | "user_unapproved";
 
 export type RotateResult =
   | { ok: true; userId: string; token: string }
@@ -77,7 +78,7 @@ export const rotateRefreshToken = async (
       userId: true,
       expiresAt: true,
       revokedAt: true,
-      user: { select: { isActive: true } },
+      user: { select: { isActive: true, approvalStatus: true } },
     },
   });
 
@@ -95,6 +96,11 @@ export const rotateRefreshToken = async (
   // A deactivated account must not be able to refresh its way back in.
   if (!existing.user.isActive) {
     return { ok: false, reason: "user_inactive" };
+  }
+
+  if (existing.user.approvalStatus !== "APPROVED") {
+    await revokeAllForUser(existing.userId);
+    return { ok: false, reason: "user_unapproved" };
   }
 
   const issued = await issueRefreshToken(existing.userId);

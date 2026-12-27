@@ -17,6 +17,7 @@ import request from "supertest";
 import app from "../../app.js";
 import { bearerFor, userForRole } from "../helpers/auth.js";
 import {
+  prismaMock,
   resetMockState,
   setLoginUser,
   setMockUser,
@@ -122,10 +123,11 @@ describe("CC-01c: privileged roles cannot be self-assigned", () => {
 describe("CC-01: login does not leak information", () => {
   const PASSWORD = "CorrectHorse1!";
 
-  const existingUser = async () => ({
+  const existingUser = async (approvalStatus = "APPROVED") => ({
     ...userForRole("STUDENT"),
     email: "real-user@test.local",
     password: await bcrypt.hash(PASSWORD, 4), // low cost: tests, not production
+    approvalStatus,
   });
 
   it("returns an identical response for an unknown email and a wrong password", async () => {
@@ -170,6 +172,64 @@ describe("CC-01: login does not leak information", () => {
     spy.mockRestore();
     errSpy.mockRestore();
   });
+
+  it.each(["PENDING", "REJECTED"])(
+    "does not issue a session to a %s account",
+    async (approvalStatus) => {
+      prismaMock.refreshToken!.create.mockClear();
+      setLoginUser(await existingUser(approvalStatus));
+
+      const res = await request(app)
+        .post("/api/auth/login")
+        .send({ email: "real-user@test.local", password: PASSWORD });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe("Your account is not approved yet.");
+      expect(res.body.token).toBeUndefined();
+      expect(res.body.refreshToken).toBeUndefined();
+      expect(prismaMock.refreshToken!.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not issue a session if approval is revoked during sign-in", async () => {
+    prismaMock.user!.updateMany.mockClear();
+    prismaMock.refreshToken!.create.mockClear();
+    setLoginUser(await existingUser());
+    prismaMock.user!.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "real-user@test.local", password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect(res.body.token).toBeUndefined();
+    expect(prismaMock.user!.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: expect.any(String),
+          approvalStatus: "APPROVED",
+          erasedAt: null,
+        },
+      }),
+    );
+    expect(prismaMock.refreshToken!.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("CC-01: pending accounts cannot use protected APIs", () => {
+  it.each(["PENDING", "REJECTED"])(
+    "rejects a protected request for a %s user",
+    async (approvalStatus) => {
+      const user = { ...userForRole("STUDENT"), approvalStatus };
+      setMockUser(user);
+
+      const res = await request(app)
+        .get("/api/students/me")
+        .set(...bearerFor(user));
+
+      expect(res.status).toBe(401);
+    },
+  );
 });
 
 /* ------------------------------------------------------------------ *

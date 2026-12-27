@@ -307,6 +307,10 @@ export const verifyTwoFactorLogin = async (req: Request, res: Response) => {
     if (!user || user.erasedAt) return failed();
 
     const session = await issueSession(req, user);
+    if ("requiresApproval" in session) {
+      res.status(403).json({ error: "Your account is not approved yet." });
+      return;
+    }
 
     if (usedRecovery) {
       // A spent recovery code is worth knowing about: either the phone is
@@ -420,7 +424,12 @@ export const verifyEmailLogin = async (req: Request, res: Response) => {
     });
     if (!user || !(await verifyEmailLoginCode(user.id, code))) return failed();
 
-    res.json(await afterFirstFactor(req, user));
+    const result = await afterFirstFactor(req, user);
+    if ("requiresApproval" in result) {
+      res.status(403).json({ error: "Your account is not approved yet." });
+      return;
+    }
+    res.json(result);
   } catch (error) {
     fail(res, error, "email verify");
   }

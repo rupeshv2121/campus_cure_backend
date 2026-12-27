@@ -66,11 +66,14 @@ const isRequestFromActiveSuperAdmin = async (req: Request): Promise<boolean> => 
 
     const requester = await prisma.user.findUnique({
       where: { id: decoded.id },
-      select: { role: true, isActive: true },
+      select: { role: true, isActive: true, approvalStatus: true },
     });
 
     return (
-      !!requester && requester.isActive && requester.role === Role.SUPER_ADMIN
+      !!requester &&
+      requester.isActive &&
+      requester.approvalStatus === ApprovalStatus.APPROVED &&
+      requester.role === Role.SUPER_ADMIN
     );
   } catch {
     return false;
@@ -256,16 +259,6 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Check approval status
-    if (user.approvalStatus !== ApprovalStatus.APPROVED) {
-      // Temporarily allow login for pending users
-      // res.status(403).json({
-      //   error: "Account not approved yet",
-      //   approvalStatus: user.approvalStatus
-      // });
-      // return;
-    }
-
     // Verify password
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
@@ -284,9 +277,19 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    if (user.approvalStatus !== ApprovalStatus.APPROVED) {
+      res.status(403).json({ error: "Your account is not approved yet." });
+      return;
+    }
+
     // CC-60 / CC-62: a session, or a challenge for the second factor. No
     // token is issued on this response while a second factor is owed.
-    res.json(await afterFirstFactor(req, user));
+    const result = await afterFirstFactor(req, user);
+    if ("requiresApproval" in result) {
+      res.status(403).json({ error: "Your account is not approved yet." });
+      return;
+    }
+    res.json(result);
   } catch (error) {
     console.error("Login error:", error);
 
@@ -538,7 +541,16 @@ export const faceVerify = async (req: Request, res: Response): Promise<void> => 
 
     await consumeFaceChallenge(challengeId);
 
-    res.json(await issueSession(req, { ...user, totpEnabledAt: null, erasedAt: null }));
+    const session = await issueSession(req, {
+      ...user,
+      totpEnabledAt: null,
+      erasedAt: null,
+    });
+    if ("requiresApproval" in session) {
+      res.status(403).json({ error: "Your account is not approved yet." });
+      return;
+    }
+    res.json(session);
   } catch (error) {
     console.error("Face verify error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -618,10 +630,15 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
         userID: true,
         university: true,
         isActive: true,
+        approvalStatus: true,
       },
     });
 
-    if (!user || !user.isActive) {
+    if (
+      !user ||
+      !user.isActive ||
+      user.approvalStatus !== ApprovalStatus.APPROVED
+    ) {
       res.status(401).json({ error: "Session expired. Please sign in again." });
       return;
     }
