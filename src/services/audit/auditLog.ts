@@ -187,6 +187,7 @@ export interface AuditQuery {
   actorId?: string | undefined;
   targetType?: string | undefined;
   targetId?: string | undefined;
+  search?: string | undefined;
   from?: Date | undefined;
   to?: Date | undefined;
   page?: number | undefined;
@@ -209,6 +210,19 @@ export const queryAuditLog = async (query: AuditQuery) => {
   if (query.actorId) where.actorId = query.actorId;
   if (query.targetType) where.targetType = query.targetType;
   if (query.targetId) where.targetId = query.targetId;
+
+  const search = query.search?.trim().slice(0, 100);
+  if (search) {
+    where.OR = [
+      { action: { contains: search, mode: "insensitive" } },
+      { actorId: { contains: search, mode: "insensitive" } },
+      { actorLabel: { contains: search, mode: "insensitive" } },
+      { actorRole: { contains: search, mode: "insensitive" } },
+      { targetType: { contains: search, mode: "insensitive" } },
+      { targetId: { contains: search, mode: "insensitive" } },
+      { summary: { contains: search, mode: "insensitive" } },
+    ];
+  }
 
   if (query.from || query.to) {
     where.createdAt = {

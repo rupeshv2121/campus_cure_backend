@@ -231,6 +231,28 @@ describe("queryAuditLog", () => {
     });
   });
 
+  it("searches audit event identity and summary fields", async () => {
+    await queryAuditLog({ search: " Complaint-123 " });
+
+    expect(db.prisma.auditLog.findMany.mock.calls[0]![0].where.OR).toEqual([
+      { action: { contains: "Complaint-123", mode: "insensitive" } },
+      { actorId: { contains: "Complaint-123", mode: "insensitive" } },
+      { actorLabel: { contains: "Complaint-123", mode: "insensitive" } },
+      { actorRole: { contains: "Complaint-123", mode: "insensitive" } },
+      { targetType: { contains: "Complaint-123", mode: "insensitive" } },
+      { targetId: { contains: "Complaint-123", mode: "insensitive" } },
+      { summary: { contains: "Complaint-123", mode: "insensitive" } },
+    ]);
+  });
+
+  it("caps search input length", async () => {
+    await queryAuditLog({ search: "x".repeat(150) });
+
+    expect(db.prisma.auditLog.findMany.mock.calls[0]![0].where.OR?.[0]).toEqual({
+      action: { contains: "x".repeat(100), mode: "insensitive" },
+    });
+  });
+
   it("filters by date range", async () => {
     const from = new Date("2026-09-01");
     const to = new Date("2026-09-21");

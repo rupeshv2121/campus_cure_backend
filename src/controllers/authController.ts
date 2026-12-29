@@ -337,6 +337,7 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
         role: true,
         approvalStatus: true,
         isActive: true,
+        emailNotifications: true,
         createdAt: true,
         updatedAt: true,
         studentProfile: true,
