@@ -3,7 +3,7 @@
 Everything that needs a person: settings to add, accounts to create, and checks that automated
 tests cannot do. Covers both repos. Tick items off here as they are done.
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-29
 
 ---
 
@@ -22,10 +22,11 @@ environment settings. Do not treat this result as staging sign-off.
 
 | Field | Record |
 |---|---|
-| Staging backend deployment URL and deployment/commit ID | |
-| Staging frontend URL and deployment/commit ID | |
-| Test date and tester | |
-| Result / follow-up issue links | |
+| Staging backend deployment URL and deployment/commit ID | User-reported URL: `https://campus-cure-backend.vercel.app/`; deployment/commit ID not recorded |
+| Staging frontend URL and deployment/commit ID | User-reported URL: `https://campus-cure-frontend.vercel.app/`; deployment/commit ID not recorded |
+| Test date and tester | 2026-12-29; user-reported, tester name not recorded |
+| Browser/device and roles | Not recorded |
+| Result / follow-up issue links | User reports the tested workflows passed except Telegram, browser push, and offline mode, which were not tested. No evidence artifact or follow-up issue link supplied. |
 
 ### Isolation and required configuration
 
@@ -229,19 +230,92 @@ Faculty could not approve or reject student answers in production: the route ran
 
 ---
 
+### CC-03 role-by-role staging acceptance record
+
+Run these checks only against the isolated staging deployment after completing section 0. Use
+synthetic accounts and data. For each check, record **Pass**, **Fail**, or **Blocked** and link
+redacted evidence or a follow-up issue. Never include passwords, tokens, private complaint details,
+or personal information in evidence. A local automated test is not a pass for a staging or device
+check.
+
+Record the exact frontend and backend deployment/commit IDs, test date, tester, browser and version,
+device/OS, and role(s) used in section 0 before testing. If a check fails, stop that workflow, capture
+the expected and actual behavior without sensitive data, and file/link a follow-up issue.
+
+#### Required end-to-end journeys
+
+- [x] **Student → staff → administrator complaint journey (user-reported pass):** Sign in as a synthetic student and
+      submit a complaint with a unique staging-only location and description. Sign in as an
+      administrator, find that complaint, assign it to a synthetic staff member, and verify the
+      assignment/status. Sign in as the assigned staff member, mark it in progress, then submit a
+      resolution note and mark it pending student confirmation. Return as the student, verify the
+      timeline and resolution, and confirm or reject it with feedback. Re-open as an administrator
+      and verify the final status, assignee, and audit/event record if available. Use a separate
+      complaint for the alternate confirm/reject outcome.
+- [x] **Faculty-reviewed AI draft journey (user-reported pass):** Prepare a synthetic unanswered doubt that has relevant
+      answered examples available, and confirm the configured AI/embedding services are enabled for
+      staging. As faculty, generate or open the draft, inspect its sources, edit it, and approve it.
+      As a student, verify the answer is visible and marked AI-assisted. Repeat with a separate
+      draft and reject it; verify its text is not visible to students and no answer was published.
+
+#### Feature and device coverage
+
+Use the step-by-step cases in `FEATURE-VERIFICATION.html` and the preceding sections of this
+checklist. Record a separate result for each applicable area; mark unavailable integrations or
+unsupported devices **Blocked**, not Pass.
+
+**Reported result note (2026-12-29):** The user reports that the checked workflows below passed.
+These results have not been independently observed and no redacted evidence was attached. The
+reported frontend/backend URLs are also the live app URLs listed in `FEATURE-VERIFICATION.html`;
+verify the actual Vercel deployment IDs and database target in the provider consoles before treating
+this run as staging sign-off. The user's confirmation that the database is isolated is recorded as
+user-reported, not independently verified.
+
+| Area to verify | Result (Pass / Fail / Blocked) | Evidence reference / follow-up issue |
+|---|---|---|
+| Registration, approval/rejection, and role-specific access | Pass (user-reported) | User report, 2026-12-29; no artifact attached |
+| Student doubt creation and answer lifecycle | Pass (user-reported) | User report, 2026-12-29; no artifact attached |
+| Faculty answer moderation and AI draft review | Pass (user-reported) | User report, 2026-12-29; no artifact attached |
+| Complaint filing, assignment, resolution, confirmation/rejection | Pass (user-reported) | User report, 2026-12-29; no artifact attached |
+| Admin and super-admin actions and permission boundaries | Pass (user-reported) | User report, 2026-12-29; browser/device and evidence not recorded |
+| TOTP (authenticator-app two-step verification) setup/login, recovery code, and disable/reset | Pass (user-reported) | User report, 2026-12-29; no artifact attached |
+| Browser push, logout behavior, and notification destination | Blocked (not tested) | User report, 2026-12-29; test on the staging deployment's production build and a supported browser/device |
+| Telegram link and notification, if enabled in staging | Blocked (not tested) | User report, 2026-12-29; integration/configuration not confirmed |
+| Email delivery and sign-in-code behavior for configured domain state | Pass (user-reported) | User report, 2026-12-29; exact mail/domain configuration not recorded |
+| Attachments, photo transcription, and complaint-photo GPS privacy | Pass (user-reported) | User report, 2026-12-29; no redacted evidence attached |
+| PWA installation | Pass (user-reported) | User report, 2026-12-29; browser/device not recorded |
+| Offline cache and logout cache clearing | Blocked (not tested) | User report, 2026-12-29 |
+| Supported phone/tablet layouts and real-device behavior | Pass (user-reported) | User report, 2026-12-29; device/OS not recorded |
+
+| Journey / area | Build or deployment ID | Browser/device and OS | Role(s) | Result | Evidence reference / follow-up issue |
+|---|---|---|---|---|---|
+| Student → staff → administrator complaint | Not recorded | Not recorded | Student, staff, administrator (reported) | Pass (user-reported) | User report, 2026-12-29; no artifact attached |
+| Faculty-reviewed AI draft (approve and reject) | Not recorded | Not recorded | Faculty, student (reported) | Pass (user-reported) | User report, 2026-12-29; no artifact attached |
+| Remaining feature/device coverage | Not recorded | Not recorded | Multiple roles (reported) | Partial; three checks not tested | User report, 2026-12-29; see area table |
+
+Do not mark CC-03 complete until the staging deployment/database identity is verified and all
+in-scope checks have recorded outcomes. For each untested item, either run the check or have the
+project owner explicitly record it as out of scope; do not treat "not tested" as Pass.
+
 ## 6. Data repair — vote counts (your decision)
 
 Fixed in code on 2026-10-04: votes on an answer were also added to the doubt's own upvote count, so
 the "Upvote this doubt" button showed an inflated number. Separately, the demo seed wrote random vote
 counts with **no vote rows** behind them; it now creates real votes.
 
-Stored counts are still out of step: on 2026-10-04, 48 of 56 doubts and 19 of 22 answers. Most of
-that is seed data, so fixing it sets most demo counts to their real value, usually 0.
+The 2026-10-04 report found drift in 48 of 56 doubts and 19 of 22 answers. On 2026-12-29, two
+report-only runs against the database currently configured for the backend both found no drift:
+0 of 67 doubt vote counts, 0 of 30 answer vote counts, and 0 of 67 doubt answer counts. The user
+confirmed this database contains test data only; the database/deployment identity was not
+independently recorded. No rows were changed, and `--apply` was not needed.
 
-- [ ] See the current state (changes nothing):
+- [x] Run the report-only check twice (changes nothing):
       `npx tsx src/scripts/reconcileCounters.ts`
-- [ ] Either reseed the demo data first (`npx tsx src/scripts/seedDemoData.ts`), or accept lower
-      numbers, then fix: `npx tsx src/scripts/reconcileCounters.ts --apply`
+      The report lists each mismatched record's ID, stored value, and expected value for review.
+- [ ] If a future report finds unexpected mismatches, confirm the database target, take a backup,
+      review the per-record differences, and get owner approval before running
+      `npx tsx src/scripts/reconcileCounters.ts --apply`. Do not reseed a database containing data
+      you want to keep.
 
 ## 7. Not built yet
 
