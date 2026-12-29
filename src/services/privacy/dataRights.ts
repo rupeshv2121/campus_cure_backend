@@ -107,126 +107,113 @@ export const exportUserData = async (userId: string) => {
 
   const { faceDescriptorEnc, ...safeUser } = user;
 
-  const [
-    complaints,
-    doubts,
-    answers,
-    notifications,
-    consent,
-    bookmarks,
-    auditAsActor,
-    auditAsTarget,
-    chatMemberships,
-    chatMessages,
-    chatReadReceipts,
-    hiddenChatMessages,
-  ] = await Promise.all([
-    prisma.complaint.findMany({
-      where: { raisedById: userId },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        category: true,
-        block: true,
-        classroomNumber: true,
-        status: true,
-        priority: true,
-        createdAt: true,
-        resolutionNote: true,
-        feedbackRating: true,
-        feedbackComment: true,
+  // Run sequentially rather than via Promise.all so a single export uses one
+  // pool connection at a time instead of saturating Supabase's session pooler.
+  const complaints = await prisma.complaint.findMany({
+    where: { raisedById: userId },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      category: true,
+      block: true,
+      classroomNumber: true,
+      status: true,
+      priority: true,
+      createdAt: true,
+      resolutionNote: true,
+      feedbackRating: true,
+      feedbackComment: true,
+    },
+  });
+  const doubts = await prisma.doubt.findMany({
+    where: { postedById: userId },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      subject: true,
+      semester: true,
+      labels: true,
+      status: true,
+      createdAt: true,
+    },
+  });
+  const answers = await prisma.answer.findMany({
+    where: { answeredById: userId },
+    select: {
+      id: true,
+      doubtId: true,
+      content: true,
+      approvalStatus: true,
+      createdAt: true,
+    },
+  });
+  const notifications = await prisma.notification.findMany({
+    where: { userId },
+    select: {
+      id: true,
+      type: true,
+      title: true,
+      message: true,
+      read: true,
+      createdAt: true,
+    },
+  });
+  const consent = await getConsentHistory(userId);
+  const bookmarks = await prisma.doubtBookmark.findMany({
+    where: { userId },
+    select: { doubtId: true, savedAt: true },
+  });
+  const auditAsActor = await prisma.auditLog.findMany({
+    where: { actorId: userId },
+    select: {
+      action: true,
+      targetType: true,
+      targetId: true,
+      summary: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const auditAsTarget = await prisma.auditLog.findMany({
+    where: { targetType: "User", targetId: userId },
+    select: {
+      action: true,
+      actorRole: true,
+      summary: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const chatMemberships = await prisma.conversationMember.findMany({
+    where: { userId },
+    select: {
+      joinedAt: true,
+      conversation: {
+        select: { id: true, type: true, name: true, createdAt: true },
       },
-    }),
-    prisma.doubt.findMany({
-      where: { postedById: userId },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        subject: true,
-        semester: true,
-        labels: true,
-        status: true,
-        createdAt: true,
-      },
-    }),
-    prisma.answer.findMany({
-      where: { answeredById: userId },
-      select: {
-        id: true,
-        doubtId: true,
-        content: true,
-        approvalStatus: true,
-        createdAt: true,
-      },
-    }),
-    prisma.notification.findMany({
-      where: { userId },
-      select: {
-        id: true,
-        type: true,
-        title: true,
-        message: true,
-        read: true,
-        createdAt: true,
-      },
-    }),
-    getConsentHistory(userId),
-    prisma.doubtBookmark.findMany({
-      where: { userId },
-      select: { doubtId: true, savedAt: true },
-    }),
-    prisma.auditLog.findMany({
-      where: { actorId: userId },
-      select: {
-        action: true,
-        targetType: true,
-        targetId: true,
-        summary: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.auditLog.findMany({
-      where: { targetType: "User", targetId: userId },
-      select: {
-        action: true,
-        actorRole: true,
-        summary: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.conversationMember.findMany({
-      where: { userId },
-      select: {
-        joinedAt: true,
-        conversation: {
-          select: { id: true, type: true, name: true, createdAt: true },
-        },
-      },
-    }),
-    prisma.chatMessage.findMany({
-      where: { senderId: userId },
-      select: {
-        id: true,
-        conversationId: true,
-        content: true,
-        deletedAt: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.chatReadReceipt.findMany({
-      where: { userId },
-      select: { messageId: true, readAt: true },
-    }),
-    prisma.hiddenChatMessage.findMany({
-      where: { userId },
-      select: { messageId: true, hiddenAt: true },
-    }),
-  ]);
+    },
+  });
+  const chatMessages = await prisma.chatMessage.findMany({
+    where: { senderId: userId },
+    select: {
+      id: true,
+      conversationId: true,
+      content: true,
+      deletedAt: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const chatReadReceipts = await prisma.chatReadReceipt.findMany({
+    where: { userId },
+    select: { messageId: true, readAt: true },
+  });
+  const hiddenChatMessages = await prisma.hiddenChatMessage.findMany({
+    where: { userId },
+    select: { messageId: true, hiddenAt: true },
+  });
 
   return {
     exportedAt: new Date().toISOString(),
