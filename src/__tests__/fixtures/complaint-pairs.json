@@ -2,19 +2,14 @@
   "_readme": [
     "Threshold calibration fixtures for CC-13 duplicate complaint detection.",
     "",
-    "The production data cannot calibrate this. Measured 2026-09-20 on all 15",
-    "live complaints: same-location pairs reached a maximum similarity of 0.144",
-    "and were not actually duplicates ('Urgent Maintenance' vs 'Board Not",
-    "working properly' are different faults in one room), while the highest",
-    "similarity overall, 0.857, was between two junk placeholder titles in",
-    "different rooms. There are no real duplicates to learn from.",
-    "",
-    "So pairs are labelled here instead. 'duplicate' pairs describe the same",
-    "physical fault in different words; 'distinct' pairs are different faults",
-    "that a naive text match might confuse. The threshold must separate them.",
+    "All entries are synthetic with zero personal or student data.",
+    "'duplicate' pairs describe the same physical fault in different words;",
+    "'distinct' pairs are different faults (often on the same device or in",
+    "the same room) that a naive text match might confuse.",
     "",
     "Location is filtered in SQL before similarity is considered, so every pair",
-    "here is assumed to be in the same room."
+    "here is assumed to be in the same room.",
+    "Expanded 2026-12-29 from 16 pairs (8/8) to 32 pairs (16/16)."
   ],
   "pairs": [
     { "label": "duplicate", "a": { "title": "Projector not working", "description": "The projector in this room will not turn on at all." }, "b": { "title": "Classroom projector is dead", "description": "Tried switching it on several times, no display comes up." } },
@@ -25,6 +20,14 @@
     { "label": "duplicate", "a": { "title": "No internet in lab", "description": "Wifi does not connect on any machine here." }, "b": { "title": "Network is down", "description": "Cannot get an internet connection in this room." } },
     { "label": "duplicate", "a": { "title": "Smart board unresponsive", "description": "Touch input on the smart board does nothing." }, "b": { "title": "Interactive board not responding to touch", "description": "The board display works but touch is dead." } },
     { "label": "duplicate", "a": { "title": "Water leaking from ceiling", "description": "There is water dripping near the back wall." }, "b": { "title": "Ceiling leak", "description": "Water is coming through the roof onto the desks." } },
+    { "label": "duplicate", "a": { "title": "Whiteboard cannot be wiped", "description": "Marker stains on the whiteboard will not erase at all." }, "b": { "title": "Board surface permanently stained", "description": "Dry erase marker stays stuck on the whiteboard after wiping." } },
+    { "label": "duplicate", "a": { "title": "Door lock jammed", "description": "The lock on the classroom door will not latch or turn." }, "b": { "title": "Cannot lock room door", "description": "Door bolt is stuck so the classroom cannot be secured." } },
+    { "label": "duplicate", "a": { "title": "Power socket sparking", "description": "The plug point near the podium sparks when charging a laptop." }, "b": { "title": "Unsafe electrical outlet at front desk", "description": "Sparks come out of the wall socket when anything is plugged in." } },
+    { "label": "duplicate", "a": { "title": "Drinking water cooler empty", "description": "No water comes out from the corridor dispenser." }, "b": { "title": "Water dispenser has run out", "description": "The drinking cooler on this floor is completely dry." } },
+    { "label": "duplicate", "a": { "title": "Flickering tube light", "description": "Overhead fluorescent light keeps blinking nonstop during lectures." }, "b": { "title": "Tube light blinking rapidly", "description": "One of the ceiling lights flashes repeatedly and causes headaches." } },
+    { "label": "duplicate", "a": { "title": "HDMI cable damaged", "description": "The HDMI cord at the podium has bent pins and shows no picture." }, "b": { "title": "Faulty HDMI wire on desk", "description": "Connecting a laptop through HDMI gives no signal because the cable is torn." } },
+    { "label": "duplicate", "a": { "title": "Window glass cracked", "description": "One pane on the side window is fractured and sharp." }, "b": { "title": "Broken window pane", "description": "The glass on the classroom window is split in two." } },
+    { "label": "duplicate", "a": { "title": "Classroom not swept", "description": "Floor is covered in dust and paper scraps, needs cleaning." }, "b": { "title": "Dirty floor needs mopping", "description": "Room has not been cleaned in days and is full of dirt." } },
 
     { "label": "distinct", "a": { "title": "Projector not working", "description": "The projector in this room will not turn on at all." }, "b": { "title": "Fan not working", "description": "Ceiling fan does not spin even when the switch is on." } },
     { "label": "distinct", "a": { "title": "Lights are out", "description": "Tube lights in the room are not glowing." }, "b": { "title": "AC not cooling", "description": "Air conditioner runs but blows warm air." } },
@@ -33,6 +36,14 @@
     { "label": "distinct", "a": { "title": "Smart board unresponsive", "description": "Touch input on the smart board does nothing." }, "b": { "title": "Projector not working", "description": "The projector in this room will not turn on at all." } },
     { "label": "distinct", "a": { "title": "Fan not working", "description": "Ceiling fan does not spin even when the switch is on." }, "b": { "title": "Fan making loud noise", "description": "The fan spins but rattles loudly and is distracting." } },
     { "label": "distinct", "a": { "title": "Water leaking from ceiling", "description": "There is water dripping near the back wall." }, "b": { "title": "Floor is dirty", "description": "The room has not been swept in several days." } },
-    { "label": "distinct", "a": { "title": "Door lock broken", "description": "The classroom door cannot be locked." }, "b": { "title": "Lights are out", "description": "Tube lights in the room are not glowing." } }
+    { "label": "distinct", "a": { "title": "Door lock broken", "description": "The classroom door cannot be locked." }, "b": { "title": "Lights are out", "description": "Tube lights in the room are not glowing." } },
+    { "label": "distinct", "a": { "title": "Slow wifi speed", "description": "Wifi connects fine but downloads take forever in the lab." }, "b": { "title": "Broken ethernet jack", "description": "The wall LAN port on seat 4 is physically smashed." } },
+    { "label": "distinct", "a": { "title": "Chair missing from desk", "description": "There are only two chairs instead of three at the back row." }, "b": { "title": "Chair armrest loose", "description": "The wooden writing pad on chair 5 shakes when writing." } },
+    { "label": "distinct", "a": { "title": "Tube light flickering", "description": "Overhead light blinks rapidly during class." }, "b": { "title": "Light switch jammed", "description": "The wall switch will not flip down to turn the lights off." } },
+    { "label": "distinct", "a": { "title": "Projector image blurry", "description": "Projector turns on cleanly but focus lens is out of adjustment." }, "b": { "title": "Projector remote missing", "description": "Cannot find the handheld remote to change projector input." } },
+    { "label": "distinct", "a": { "title": "Whiteboard markers missing", "description": "No dry erase markers or duster left on the tray." }, "b": { "title": "Whiteboard cracked", "description": "There is a deep dent running across the middle of the board." } },
+    { "label": "distinct", "a": { "title": "Cupboard lock broken", "description": "Storage cabinet door swings open because the padlock latch broke." }, "b": { "title": "Classroom door jammed", "description": "Main entry door scrapes the floor and is hard to pull open." } },
+    { "label": "distinct", "a": { "title": "Power socket sparking", "description": "Wall plug near podium emits sparks when used." }, "b": { "title": "No power in entire room", "description": "Circuit breaker tripped so lights, fans, and plugs are all off." } },
+    { "label": "distinct", "a": { "title": "AC remote batteries dead", "description": "Remote display is blank so temperature cannot be changed." }, "b": { "title": "AC leaking water", "description": "Condensation drips from the indoor air conditioner onto the wall." } }
   ]
 }

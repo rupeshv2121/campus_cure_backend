@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { prisma } from "../config/database.js";
+import { DUPLICATE_SIMILARITY_THRESHOLD } from "../config/env.js";
 import { getEmbeddingProvider } from "../services/ai/embeddings/index.js";
 import { buildEmbeddingText } from "../repositories/embeddingRepository.js";
 
@@ -49,6 +50,11 @@ const main = async () => {
 
   const provider = getEmbeddingProvider();
   if (!provider) throw new Error("No embedding provider configured");
+
+  console.log(
+    `Run date: ${new Date().toISOString()} | Provider: huggingface | Model: ${provider.model} (${provider.dimensions}d) | Configured threshold: ${DUPLICATE_SIMILARITY_THRESHOLD}\n` +
+      `Pairs: ${pairs.length}\n`,
+  );
 
   const texts = pairs.flatMap((p) => [
     buildEmbeddingText({ id: "", ...p.a }),
@@ -83,6 +89,28 @@ const main = async () => {
   console.log(`\nlowest duplicate  : ${lowestDuplicate.toFixed(3)}`);
   console.log(`highest distinct  : ${highestDistinct.toFixed(3)}`);
 
+  const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
+  const sweep = [...new Set([DUPLICATE_SIMILARITY_THRESHOLD, 0.45, 0.5, 0.52, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8])].sort(
+    (a, b) => a - b,
+  );
+  console.log("\n=== Threshold sweep (precision / recall / F1) ===");
+  console.log("thresh   TP  FP  TN  FN   precision   recall      F1");
+  console.log("-".repeat(54));
+  for (const t of sweep) {
+    const tp = dupes.filter((p) => p.sim >= t).length;
+    const fn = dupes.length - tp;
+    const fp = distinct.filter((p) => p.sim >= t).length;
+    const tn = distinct.length - fp;
+    const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
+    const recall = tp + fn === 0 ? 0 : tp / (tp + fn);
+    const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+    const mark = t === DUPLICATE_SIMILARITY_THRESHOLD ? "*" : " ";
+    console.log(
+      `${t.toFixed(2)}${mark}  ${String(tp).padStart(3)} ${String(fp).padStart(3)} ${String(tn).padStart(3)} ${String(fn).padStart(3)}   ${pct(precision).padStart(9)}  ${pct(recall).padStart(7)}  ${pct(f1).padStart(6)}`,
+    );
+  }
+  console.log("(* = currently configured DUPLICATE_SIMILARITY_THRESHOLD)");
+
   if (lowestDuplicate > highestDistinct) {
     const mid = (lowestDuplicate + highestDistinct) / 2;
     console.log(
@@ -94,21 +122,12 @@ const main = async () => {
       `\nOVERLAPPING — no threshold separates these perfectly.\n` +
         `Choose by which error is worse. Missing a duplicate is recoverable;\n` +
         `falsely telling a student their problem is already reported is not.\n` +
-        `So prefer precision: a threshold just above ${highestDistinct.toFixed(3)}\n` +
-        `suppresses every false positive at the cost of missing some duplicates.`,
+        `Prefer precision on live duplicate warnings.`,
     );
-    for (const t of [0.6, 0.65, 0.7, 0.75, 0.8, 0.85]) {
-      const caught = dupes.filter((p) => p.sim >= t).length;
-      const falsePos = distinct.filter((p) => p.sim >= t).length;
-      console.log(
-        `  threshold ${t.toFixed(2)}: catches ${caught}/${dupes.length} duplicates, ` +
-          `${falsePos}/${distinct.length} false positives`,
-      );
-    }
   }
 
   console.log(
-    `\nn=${pairs.length} labelled pairs. Small — re-calibrate once real duplicates exist.`,
+    `\nn=${pairs.length} synthetic non-PII labelled pairs. Re-calibrate once real duplicates exist.`,
   );
 };
 

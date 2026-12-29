@@ -13,10 +13,22 @@ This section is a procedure, not evidence that staging is configured. Leave ever
 until verified in the Vercel/database/storage consoles. Record identifiers and outcomes only;
 never paste connection strings, secret values, tokens, or screenshots that expose them here.
 
-**Latest migration check (2026-12-27):** local Prisma reported 48 migrations and no pending
-migrations; `migrate deploy` applied nothing. The database environment is not confirmed. These
-commands use the local `DATABASE_URL` loaded by `prisma.config.ts`; they do not verify Vercel
-environment settings. Do not treat this result as staging sign-off.
+**Latest migration check (2026-12-29):** read-only `npx prisma migrate status` found 48 checked-in
+migrations and reported the configured database schema is up to date. A direct read-only comparison
+found 49 successfully applied migration rows in the confirmed non-production database: all 48
+checked-in migrations plus teammate migration `20261229162311_add_staff_profile`, which is not
+present in this checkout. No checked-in migrations are unapplied and no migration is unfinished.
+Prisma's status command did not flag the additional applied migration. The user confirmed the
+teammate's migration and directed CC-08 to be considered complete based on current checks and that
+confirmation; its SQL was not available here and was not replayed.
+
+All 48 checked-in migrations replayed successfully against a fresh disposable local PostgreSQL 17
+database with pgvector 1.0.0; Prisma reported the replay up to date and the ledger count was 48. The
+temporary container was stopped and removed. `npx prisma validate`, backend build, and typecheck
+pass. No migrations were deployed and no application data was changed in the configured database.
+The user confirmed in the Supabase dashboard that the configured project is dedicated
+non-production/test; deployment/project IDs are not recorded. Backup/restore rehearsal and
+post-migration workflow checks remain operational preflights before any future risky migration.
 
 ### Record the target
 
@@ -32,8 +44,9 @@ environment settings. Do not treat this result as staging sign-off.
 
 - [ ] Use a dedicated staging/preview deployment; do not change production settings as part of this
       check.
-- [ ] Confirm `DATABASE_URL` resolves to an isolated non-production database. Verify the target
-      using the provider dashboard; do not print or paste the connection string.
+- [x] Confirm `DATABASE_URL` resolves to an isolated non-production database. User confirmed the
+      target in the Supabase dashboard on 2026-12-29; project/deployment ID not recorded. Do not
+      print or paste the connection string.
 - [ ] Confirm staging has its own storage bucket if attachments are enabled. Do not connect staging
       to production user data or buckets.
 - [ ] Use synthetic accounts and non-sensitive test data only.
@@ -48,7 +61,8 @@ environment settings. Do not treat this result as staging sign-off.
 - [ ] Enable only integrations intentionally included in staging. Keep email sign-in codes disabled
       (`EMAIL_LOGIN_ENABLED=false`) while mail is redirected to a single inbox or the sending domain
       is unverified.
-- [ ] Verify backup/restore procedure and identify who approves applying migrations.
+- [ ] Verify backup/restore procedure and identify who approves applying migrations before the next
+      migration deployment.
 
 ### Database migration gate
 

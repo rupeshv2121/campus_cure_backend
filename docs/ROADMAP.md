@@ -1,6 +1,6 @@
 # CampusCure Roadmap
 
-**Last updated:** 2026-10-02
+**Last updated:** 2026-12-29
 
 Every planned feature, in dependency order, with its branch. Feature IDs (`CC-NN`) are permanent and
 never reused. Effort is in ideal working days for one developer.
@@ -9,12 +9,12 @@ never reused. Effort is in ideal working days for one developer.
 
 | | |
 |---|---|
-| Backend | Express 5 + Prisma 7 + TypeScript, ~5.8k lines across 4 controllers |
-| Database | Supabase Postgres (`ap-southeast-1`, pooled) |
-| Frontend | React 18 + Vite + shadcn/Radix + antd + TanStack Query, ~10.4k lines |
-| Deploy | Vercel serverless (`campus_cure_backend/api/index.ts`) |
-| Shipped | 4 roles, doubts/answers/upvotes/moderation, complaints w/ escalation + feedback, in-app notifications, face login |
-| Missing (as of 2026-10-04) | Hindi beyond the complaint journey (CC-71), service extraction (CC-72 stage 2); see the spec index for what needs keys or a manual check |
+| Backend | Express 5 + Prisma 7 + TypeScript, service layer + controllers (see CC-72) |
+| Database | Supabase Postgres (`ap-southeast-1`, pooled) with `pgvector` |
+| Frontend | React 18 + Vite 7 + shadcn/Radix + antd 6 + TanStack Query |
+| Deploy | Vercel serverless (`campus_cure_backend/api/index.ts`) + daily cron |
+| Shipped | 5 roles (`STUDENT`, `FACULTY`, `STAFF`, `ADMIN`, `SUPER_ADMIN`), doubts/answers/upvotes/moderation, complaints w/ SLA escalation + feedback, in-app notifications, encrypted face login, TOTP 2FA, privacy/data-rights UI, super-admin audit log & admin management UI, email preference toggle, SMTP password reset |
+| Missing / pending (as of 2026-12-29) | Hindi beyond the complaint journey (CC-71), optional service extraction (CC-72), verified email domain (CC-40/CC-63), live staging/device checks (Telegram, browser push, offline cache, privacy erasure on disposable account), live throttled frontend route timing |
 
 ## Architecture decisions
 
@@ -333,19 +333,23 @@ they conflict, and resolving it after both have applied locally is genuinely pai
 
 ---
 
-## Remaining (as of 2026-10-04)
+## Remaining (as of 2026-12-29)
 
-Every feature in the phases above has been built. What is left:
+Completed since 2026-10-04: server-side approval and session enforcement (password, MFA, face login, protected requests, refresh rotation); Profile UI for consent, data export, typed-confirmation erasure (with credential/subscription cleanup) and email notification preferences; Super Admin Audit Log viewer; frontend ESLint cleanup; frontend lazy-loading and chunk splitting for `FaceRegister`, `RichTextEditor`, and dynamic KaTeX (live timing pending); local demo credential redaction and user-confirmed rotation; clean replay of all 48 checked-in Prisma migrations on disposable PostgreSQL 17 + `pgvector` (configured non-production DB has 49 applied rows including teammate's `20261229162311_add_staff_profile`, absent from this checkout); and two clean report-only vote-counter checks (0 mismatches).
+
+What is still open:
 
 | Item | Kind | Notes |
 |---|---|---|
-| CC-71 Hindi for the remaining screens | Build | Doubt community, dashboards, profile, admin. Same mechanical pass as the complaint screens |
-| CC-71 Hindi for server-generated text | Build | Notification, email, push and error text is written in English by the backend; needs a stored language per user |
+| CC-71 Hindi for the remaining screens | Build / scope decision | Doubt community, dashboards, profile, admin. Finish or formally narrow scope to complaint journey |
+| CC-71 Hindi for server-generated text | Build / scope decision | Notification, email, push and error text is written in English by the backend; needs a stored language per user |
 | CC-72: read-only handlers into query services | Refactor (optional) | `getDoubtById` (duplicated for faculty), dashboards, analytics |
 | Email to every user (CC-40, CC-63) | Needs a domain | Without one, Resend only delivers to the account owner. See [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §2 |
-| Error tracking (CC-05) | Needs Sentry DSNs | Built and dormant |
-| Telegram (CC-42) | Needs 3 Vercel variables | Bot and webhook set up; see [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §4 |
-| Real-device checks | Manual | [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §5 |
+| Error tracking (CC-05) | Needs Sentry DSNs | Built and dormant (deferred unless enabled) |
+| Live staging/device checks | Manual | Telegram, browser push, offline cache/logout wipe, disposable-account erasure test, and recording deployment IDs/browser/device evidence. See [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §0 & §5 |
+| Frontend throttled route timing | Manual | Measure real-device load times after 2026-12-29 chunk-splitting pass |
+| Expanded AI evaluation datasets | Evidence | Grow labelled sets for retrieval, intake, dedup, and image transcription |
+| Teammate migration source | Hygiene | Add `20261229162311_add_staff_profile` SQL to checkout before future clean replay/deployment |
 
 ## Spec index
 

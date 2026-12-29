@@ -11,7 +11,8 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { completeWithFallback } from "../services/ai/chat/index.js";
+import { completeWithFallback, getChatProviders } from "../services/ai/chat/index.js";
+import { INTAKE_PREFER_MODEL } from "../config/env.js";
 import { parseComplaintText } from "../services/intake/parseComplaint.js";
 import { __testing } from "../services/intake/parseComplaint.js";
 import { parseWithRules } from "../services/intake/rules.js";
@@ -27,7 +28,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "../__tests__/fixtures/complaint-intake.json");
 
 /** Model with no rules in front of it, for the comparison. */
-const modelOnly = async (text: string): Promise<string | null> => {
+const modelOnly = async (text: string): Promise<{ category: string | null; failed: boolean }> => {
   const completion = await completeWithFallback(
     [
       { role: "system", content: __testing.systemPrompt() },
@@ -36,61 +37,124 @@ const modelOnly = async (text: string): Promise<string | null> => {
     { maxTokens: 800, temperature: 0 },
   ).catch(() => null);
 
-  if (!completion) return null;
-  return __testing.parseModelJson(completion.content).category ?? null;
+  if (!completion) return { category: null, failed: true };
+  return { category: __testing.parseModelJson(completion.content).category ?? null, failed: false };
 };
 
-const pct = (n: number, d: number) => `${((n / d) * 100).toFixed(1)}%`;
+const pct = (n: number, d: number) => (d === 0 ? "0.0%" : `${((n / d) * 100).toFixed(1)}%`);
+
+const computeMacroMetrics = (truth: string[], pred: string[]) => {
+  const labels = [...new Set([...truth, ...pred])].sort();
+  let sumP = 0;
+  let sumR = 0;
+  let sumF1 = 0;
+  const perLabel: Array<{ label: string; precision: number; recall: number; f1: number; support: number }> = [];
+
+  for (const label of labels) {
+    let tp = 0;
+    let fp = 0;
+    let fn = 0;
+    for (let i = 0; i < truth.length; i++) {
+      if (truth[i] === label && pred[i] === label) tp++;
+      else if (truth[i] !== label && pred[i] === label) fp++;
+      else if (truth[i] === label && pred[i] !== label) fn++;
+    }
+    const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
+    const recall = tp + fn === 0 ? 0 : tp / (tp + fn);
+    const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+    const support = truth.filter((t) => t === label).length;
+    if (support > 0) {
+      sumP += precision;
+      sumR += recall;
+      sumF1 += f1;
+      perLabel.push({ label, precision, recall, f1, support });
+    }
+  }
+
+  const k = perLabel.length || 1;
+  return {
+    macroPrecision: sumP / k,
+    macroRecall: sumR / k,
+    macroF1: sumF1 / k,
+    perLabel,
+  };
+};
 
 const main = async () => {
+  const rulesOnlyFlag = process.argv.includes("--rules-only");
   const { cases } = JSON.parse(readFileSync(fixtures, "utf8")) as {
     cases: Case[];
   };
+  const providers = getChatProviders().map((p) => `${p.name}:${p.model}`);
 
-  const configs = ["rules", "model", "hybrid"] as const;
+  console.log(
+    `Run date: ${new Date().toISOString()} | Mode: ${rulesOnlyFlag ? "rules-only (offline)" : "rules + model + hybrid"} | INTAKE_PREFER_MODEL=${INTAKE_PREFER_MODEL}\n` +
+      `Providers: ${providers.length ? providers.join(", ") : "none configured"}\n` +
+      `Evaluating ${cases.length} labelled complaints...\n`,
+  );
+
+  const configs = rulesOnlyFlag
+    ? (["rules"] as const)
+    : (["rules", "model", "hybrid"] as const);
   const correct: Record<string, number> = { rules: 0, model: 0, hybrid: 0 };
   const byKind: Record<string, Record<string, number>> = {};
   const counts: Record<string, number> = {};
+  const truthLabels: string[] = [];
+  const preds: Record<string, string[]> = { rules: [], model: [], hybrid: [] };
   let roomCorrect = 0;
   let modelCalls = 0;
-
-  console.log(`Evaluating ${cases.length} labelled complaints...\n`);
+  let modelFailures = 0;
 
   for (const testCase of cases) {
     counts[testCase.kind] = (counts[testCase.kind] ?? 0) + 1;
     byKind[testCase.kind] ??= {};
 
-    const rulesCategory = parseWithRules(testCase.text).category;
-    const modelCategory = await modelOnly(testCase.text);
-    const hybrid = await parseComplaintText(testCase.text);
-    if (hybrid.source === "model") modelCalls++;
+    const rulesParsed = parseWithRules(testCase.text);
+    const rulesCategory = rulesParsed.category;
+    let modelCategory: string | null = null;
+    let hybridCategory: string | null = rulesCategory;
+    let hybridRoom: string | null = rulesParsed.classroomNumber;
 
-    // Rules returning null is "no opinion", which is only right when no
-    // category applies.
+    if (!rulesOnlyFlag) {
+      const m = await modelOnly(testCase.text);
+      modelCategory = m.category;
+      if (m.failed) modelFailures++;
+      const hybrid = await parseComplaintText(testCase.text);
+      if (hybrid.source === "model") modelCalls++;
+      hybridCategory = hybrid.category;
+      hybridRoom = hybrid.classroomNumber ?? null;
+    }
+
+    const want = testCase.expectedCategory ?? "OTHER";
+    truthLabels.push(want);
+
     const results: Record<string, string | null> = {
       rules: rulesCategory,
       model: modelCategory,
-      hybrid: hybrid.category,
+      hybrid: hybridCategory,
     };
 
     for (const config of configs) {
       const got = results[config] ?? "OTHER";
-      const want = testCase.expectedCategory ?? "OTHER";
+      preds[config]!.push(got);
       if (got === want) {
         correct[config]!++;
         byKind[testCase.kind]![config] = (byKind[testCase.kind]![config] ?? 0) + 1;
       }
     }
 
-    if ((hybrid.classroomNumber ?? null) === testCase.expectedRoom) roomCorrect++;
+    if ((hybridRoom ?? null) === testCase.expectedRoom) roomCorrect++;
   }
 
   const n = cases.length;
-  console.log("=== Category accuracy ===\n");
-  console.log("config    accuracy");
-  console.log("-".repeat(22));
+  console.log("=== Category accuracy & macro metrics ===\n");
+  console.log("config    accuracy   macro-P   macro-R   macro-F1");
+  console.log("-".repeat(52));
   for (const config of configs) {
-    console.log(`${config.padEnd(9)} ${pct(correct[config]!, n).padStart(7)}`);
+    const m = computeMacroMetrics(truthLabels, preds[config]!);
+    console.log(
+      `${config.padEnd(9)} ${pct(correct[config]!, n).padStart(8)}   ${pct(m.macroPrecision, 1).padStart(7)}   ${pct(m.macroRecall, 1).padStart(7)}   ${pct(m.macroF1, 1).padStart(8)}`,
+    );
   }
 
   console.log("\n=== By case type ===\n");
@@ -104,12 +168,17 @@ const main = async () => {
   }
 
   console.log(
-    `\nRoom extraction (hybrid): ${pct(roomCorrect, n)} exact match`,
+    `\nRoom extraction (${rulesOnlyFlag ? "rules" : "hybrid"}): ${pct(roomCorrect, n)} exact match`,
   );
-  console.log(
-    `Model was called for ${modelCalls}/${n} cases — the rest were answered by rules at no cost.`,
-  );
-  console.log(`\nn=${n}. Small: treat as directional.`);
+  if (!rulesOnlyFlag) {
+    console.log(
+      `Model was called for ${modelCalls}/${n} hybrid cases — the rest were answered by rules at no cost.`,
+    );
+    console.log(
+      `Model-only failures/timeouts (degraded to OTHER): ${modelFailures}/${n}`,
+    );
+  }
+  console.log(`\nn=${n} synthetic non-PII labelled cases.`);
 };
 
 main()

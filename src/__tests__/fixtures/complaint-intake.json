@@ -1,7 +1,8 @@
 {
   "_readme": [
-    "Labelled complaint texts for CC-14 evaluation.",
+    "Labelled complaint texts for CC-14 / CC-13 evaluation.",
     "",
+    "All entries are synthetic with zero personal or student data.",
     "Deliberately mixed so the comparison is honest rather than rigged:",
     "",
     "  keyword  - names the thing outright. Rules should win, and the model",
@@ -14,7 +15,7 @@
     "             cost of the design and must be measured, not hidden.",
     "  other    - genuinely does not fit a category.",
     "",
-    "expectedCategory null means no category is correct."
+    "Expanded 2026-12-29 from 20 to 40 cases."
   ],
   "cases": [
     { "kind": "keyword", "text": "The projector in ML03 will not switch on at all", "expectedCategory": "SMART_BOARD", "expectedRoom": "ML03" },
@@ -25,6 +26,14 @@
     { "kind": "keyword", "text": "The whiteboard in NL24 is damaged and cannot be wiped", "expectedCategory": "FURNITURE", "expectedRoom": "NL24" },
     { "kind": "keyword", "text": "Smart board touch is not responding in ML 06", "expectedCategory": "SMART_BOARD", "expectedRoom": "ML06" },
     { "kind": "keyword", "text": "internet is down in NL-25 since morning", "expectedCategory": "NETWORK", "expectedRoom": "NL25" },
+    { "kind": "keyword", "text": "Fan regulator dial is stuck on speed 1 in NL27", "expectedCategory": "FAN", "expectedRoom": "NL27" },
+    { "kind": "keyword", "text": "Two LED bulbs keep flickering in ML02", "expectedCategory": "LIGHT", "expectedRoom": "ML02" },
+    { "kind": "keyword", "text": "Ethernet port has no signal at the podium in ML08", "expectedCategory": "NETWORK", "expectedRoom": "ML08" },
+    { "kind": "keyword", "text": "HDMI cable on the smart board podium is frayed in NL28", "expectedCategory": "SMART_BOARD", "expectedRoom": "NL28" },
+    { "kind": "keyword", "text": "Three student benches have loose bolts in NL29", "expectedCategory": "SEATING", "expectedRoom": "NL29" },
+    { "kind": "keyword", "text": "Cupboard hinge is broken in ML09", "expectedCategory": "FURNITURE", "expectedRoom": "ML09" },
+    { "kind": "keyword", "text": "Classroom door latch will not close in NL30", "expectedCategory": "FURNITURE", "expectedRoom": "NL30" },
+    { "kind": "keyword", "text": "Wi-Fi router keeps disconnecting in ML 10", "expectedCategory": "NETWORK", "expectedRoom": "ML10" },
 
     { "kind": "implicit", "text": "It is freezing in NL22 and the thing on the ceiling has stopped spinning", "expectedCategory": "FAN", "expectedRoom": "NL22" },
     { "kind": "implicit", "text": "We cannot see the slides at the back of ML03, nothing comes up on the wall", "expectedCategory": "SMART_BOARD", "expectedRoom": "ML03" },
@@ -32,13 +41,25 @@
     { "kind": "implicit", "text": "Nothing loads on any machine in ML07, pages just time out", "expectedCategory": "NETWORK", "expectedRoom": "ML07" },
     { "kind": "implicit", "text": "Three of us have nowhere to sit in NL23, we stood for the whole lecture", "expectedCategory": "SEATING", "expectedRoom": "NL23" },
     { "kind": "implicit", "text": "The thing we write on in NL26 has gone completely smudged and grey", "expectedCategory": "FURNITURE", "expectedRoom": "NL26" },
+    { "kind": "implicit", "text": "Stuck in NL31 with zero airflow overhead and everyone is sweating", "expectedCategory": "FAN", "expectedRoom": "NL31" },
+    { "kind": "implicit", "text": "The whole corner near the podium in ML04 is pitch black during evening labs", "expectedCategory": "LIGHT", "expectedRoom": "ML04" },
+    { "kind": "implicit", "text": "Cannot download assignment PDFs on any laptop inside NL32, connection fails", "expectedCategory": "NETWORK", "expectedRoom": "NL32" },
+    { "kind": "implicit", "text": "The front presentation panel in ML01 stays blank when plugged into the laptop", "expectedCategory": "SMART_BOARD", "expectedRoom": "ML01" },
+    { "kind": "implicit", "text": "Half the row in NL33 wobbles badly whenever students sit down", "expectedCategory": "SEATING", "expectedRoom": "NL33" },
 
     { "kind": "trap", "text": "There is a wasp nest outside the window of NL24", "expectedCategory": "OTHER", "expectedRoom": "NL24" },
     { "kind": "trap", "text": "A student left a table tennis bat in ML01, can it be returned", "expectedCategory": "OTHER", "expectedRoom": "ML01" },
     { "kind": "trap", "text": "The display of exam results has not been put up near NL20", "expectedCategory": "OTHER", "expectedRoom": "NL20" },
+    { "kind": "trap", "text": "A light drizzle is coming in from the corridor near NL34", "expectedCategory": "OTHER", "expectedRoom": "NL34" },
+    { "kind": "trap", "text": "I am a huge fan of the new timetable posted outside ML06", "expectedCategory": "OTHER", "expectedRoom": "ML06" },
+    { "kind": "trap", "text": "Notice board paper is tearing in the hallway near NL35", "expectedCategory": "OTHER", "expectedRoom": "NL35" },
+    { "kind": "trap", "text": "Please close the door after morning attendance in ML02 to stop corridor noise", "expectedCategory": "OTHER", "expectedRoom": "ML02" },
 
     { "kind": "other", "text": "Somebody spilled water near the power socket in ML05 and it looks dangerous", "expectedCategory": "OTHER", "expectedRoom": "ML05" },
     { "kind": "other", "text": "The drinking water cooler on the second floor is empty", "expectedCategory": "OTHER", "expectedRoom": null },
-    { "kind": "other", "text": "NL21 has not been swept for several days and is very dusty", "expectedCategory": "OTHER", "expectedRoom": "NL21" }
+    { "kind": "other", "text": "NL21 has not been swept for several days and is very dusty", "expectedCategory": "OTHER", "expectedRoom": "NL21" },
+    { "kind": "other", "text": "Washroom tap on the ground floor of the main building is leaking continuously", "expectedCategory": "OTHER", "expectedRoom": null },
+    { "kind": "other", "text": "Stray dog keeps sleeping near the staircase entrance of ML block", "expectedCategory": "OTHER", "expectedRoom": null },
+    { "kind": "other", "text": "Power outlet near the back row of NL20 sparks when plugged in", "expectedCategory": "OTHER", "expectedRoom": "NL20" }
   ]
 }

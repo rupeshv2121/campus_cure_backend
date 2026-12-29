@@ -147,6 +147,7 @@ const main = async () => {
   const mode = ((process.argv
     .find((a) => a.startsWith("--text="))
     ?.split("=")[1] ?? "concat") as TextMode);
+  const lexicalOnly = process.argv.includes("--lexical-only");
 
   const fixtures = JSON.parse(readFileSync(fixturesPath, "utf8")) as {
     corpus: CorpusDoc[];
@@ -154,21 +155,29 @@ const main = async () => {
   };
   const { corpus, queries } = fixtures;
 
-  console.log(
-    `Corpus: ${corpus.length} documents | Queries: ${queries.length} | embedding text: ${mode}\n`,
-  );
+  const provider = lexicalOnly ? null : getEmbeddingProvider();
+  if (!lexicalOnly && !provider) throw new Error("No embedding provider configured");
 
-  const provider = getEmbeddingProvider();
-  if (!provider) throw new Error("No embedding provider configured");
+  console.log(
+    `Run date: ${new Date().toISOString()} | Mode: ${lexicalOnly ? "lexical-only (Postgres FTS + keyword)" : "full (keyword + FTS + vector + hybrid)"} | ` +
+      `Provider: ${provider ? `huggingface (${provider.model}, ${provider.dimensions}d)` : "skipped"}\n` +
+      `Corpus: ${corpus.length} documents | Queries: ${queries.length} | embedding text: ${mode}\n`,
+  );
 
   // Row counts before, so criterion 11 ("writes nothing") is verified, not claimed.
   const before = await prisma.doubt.count();
 
-  console.log("Embedding corpus and queries...");
-  const docVectors = await provider.embed(corpus.map((d) => textFor(d, mode)));
-  const queryVectors = await provider.embed(queries.map((q) => q.q));
+  let docVectors: number[][] = [];
+  let queryVectors: number[][] = [];
+  if (provider) {
+    console.log("Embedding corpus and queries...");
+    docVectors = await provider.embed(corpus.map((d) => textFor(d, mode)));
+    queryVectors = await provider.embed(queries.map((q) => q.q));
+  }
 
-  const configs = ["keyword", "fts", "ftsOr", "vector", "hybrid", "hybridW", "hybridOr"] as const;
+  const configs = lexicalOnly
+    ? (["keyword", "fts", "ftsOr"] as const)
+    : (["keyword", "fts", "ftsOr", "vector", "hybrid", "hybridW", "hybridOr"] as const);
   const totals: Record<string, { recall: number; mrr: number }> = {};
   const byKind: Record<string, Record<string, number>> = {};
   for (const c of configs) totals[c] = { recall: 0, mrr: 0 };
@@ -178,11 +187,12 @@ const main = async () => {
     const ftsIds = await ftsRank(query.q, corpus);
     const ftsOrIds = await ftsOrRank(query.q, corpus);
 
-    const qv = queryVectors[i]!;
-    const vecIds = corpus
-      .map((doc, j) => ({ id: doc.id, score: cosine(qv, docVectors[j]!) }))
-      .sort((a, b) => b.score - a.score)
-      .map((r) => r.id);
+    const vecIds = provider
+      ? corpus
+          .map((doc, j) => ({ id: doc.id, score: cosine(queryVectors[i]!, docVectors[j]!) }))
+          .sort((a, b) => b.score - a.score)
+          .map((r) => r.id)
+      : [];
 
     const lists = [
       { source: "keyword", ids: kwIds },
@@ -258,7 +268,7 @@ const main = async () => {
   if (before !== after) process.exitCode = 1;
 
   console.log(
-    `\nNote: n=${n} is small. Treat these as directional, not definitive.`,
+    `\nNote: synthetic non-PII corpus (n=${n} queries, ${corpus.length} docs). Re-run after model/weight changes.`,
   );
 };
 

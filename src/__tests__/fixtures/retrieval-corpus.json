@@ -1,10 +1,9 @@
 {
   "_readme": [
-    "Evaluation fixtures for CC-11 hybrid search.",
+    "Evaluation fixtures for CC-11 / CC-13 hybrid search.",
     "",
-    "Production data cannot serve as an evaluation set: it holds 7 doubts, most",
-    "titled things like 'New Title 2'. This corpus is synthetic but realistic,",
-    "and is checked in so results are reproducible.",
+    "All entries are synthetic, engineering-syllabus questions with zero",
+    "personal or student data, checked in so results are reproducible.",
     "",
     "Queries are deliberately mixed so the comparison is honest rather than",
     "rigged for embeddings:",
@@ -13,7 +12,8 @@
     "  morphology - same words, different inflection (favours fts stemming)",
     "  hard       - little literal overlap AND close neighbours in the corpus",
     "",
-    "If keyword wins overall, that is a publishable result, not a bug."
+    "If keyword wins overall, that is a publishable result, not a bug.",
+    "Expanded 2026-12-29 from 24 docs / 26 queries to 40 docs / 52 queries."
   ],
   "corpus": [
     { "id": "d01", "subject": "DSA", "semester": 3, "title": "Explain binary search", "description": "I do not understand how binary search narrows down the range each step. Can someone walk through it with an example array?" },
@@ -39,7 +39,23 @@
     { "id": "d21", "subject": "COA", "semester": 3, "title": "Two's complement representation", "description": "Why does two's complement make subtraction work with the same adder circuit as addition?" },
     { "id": "d22", "subject": "DSA", "semester": 3, "title": "Difference between array and linked list", "description": "Which is better for insertion and deletion, and why is random access O(n) for a linked list?" },
     { "id": "d23", "subject": "OS", "semester": 4, "title": "Semaphore vs mutex", "description": "Both look like locks to me. What is the real difference and when is a counting semaphore appropriate?" },
-    { "id": "d24", "subject": "DBMS", "semester": 5, "title": "Stored procedure versus view", "description": "When should logic live in a stored procedure rather than a view? Does a view cost anything at query time?" }
+    { "id": "d24", "subject": "DBMS", "semester": 5, "title": "Stored procedure versus view", "description": "When should logic live in a stored procedure rather than a view? Does a view cost anything at query time?" },
+    { "id": "d25", "subject": "DSA", "semester": 4, "title": "Dijkstra algorithm with negative weights", "description": "Why does Dijkstra fail when a graph has negative edge weights? Should I use Bellman-Ford instead?" },
+    { "id": "d26", "subject": "DSA", "semester": 4, "title": "BFS vs DFS traversal order", "description": "When do I pick breadth-first search over depth-first search? Which one finds the shortest path in an unweighted graph?" },
+    { "id": "d27", "subject": "DBMS", "semester": 5, "title": "MVCC and transaction isolation levels", "description": "How does multi-version concurrency control prevent readers from blocking writers? What is a phantom read?" },
+    { "id": "d28", "subject": "DBMS", "semester": 4, "title": "B-tree vs hash index in SQL", "description": "Why do relational databases use B+ trees instead of hash indexes for range queries like BETWEEN?" },
+    { "id": "d29", "subject": "OS", "semester": 5, "title": "Thrashing and working set model", "description": "Why does CPU utilization suddenly collapse when too many processes compete for RAM frames?" },
+    { "id": "d30", "subject": "OS", "semester": 4, "title": "Context switch overhead explained", "description": "What registers and kernel structures are saved during a context switch, and why is switching threads cheaper than processes?" },
+    { "id": "d31", "subject": "NETWORKS", "semester": 5, "title": "How HTTPS and TLS certificates work", "description": "Why does HTTPS use asymmetric encryption only during the handshake and switch to symmetric AES afterwards?" },
+    { "id": "d32", "subject": "NETWORKS", "semester": 6, "title": "ARP protocol and MAC addresses", "description": "How does a laptop discover the MAC address of the default gateway when it only knows the IP address?" },
+    { "id": "d33", "subject": "COA", "semester": 4, "title": "RISC vs CISC instruction sets", "description": "Why do RISC processors favour fixed-length instructions and load-store architecture for pipelining?" },
+    { "id": "d34", "subject": "COA", "semester": 4, "title": "Write-through vs write-back cache", "description": "What is the dirty bit in a write-back cache, and why is write-through simpler for multiprocessor consistency?" },
+    { "id": "d35", "subject": "OOP", "semester": 3, "title": "Abstract class vs interface", "description": "In Java and TypeScript, when should I define an abstract base class instead of an interface with method signatures?" },
+    { "id": "d36", "subject": "OOP", "semester": 3, "title": "Composition over inheritance", "description": "Why do design guides warn against deep inheritance hierarchies and recommend injecting helper objects instead?" },
+    { "id": "d37", "subject": "SOFTWARE_ENG", "semester": 6, "title": "Unit testing vs integration testing", "description": "When should I mock a database in unit tests versus running against a real test database in integration tests?" },
+    { "id": "d38", "subject": "SOFTWARE_ENG", "semester": 6, "title": "REST idempotency for HTTP methods", "description": "Why is PUT considered idempotent while POST is not? How does that affect retrying failed API requests?" },
+    { "id": "d39", "subject": "AI_ML", "semester": 6, "title": "Overfitting and regularization L1 vs L2", "description": "How do Lasso (L1) and Ridge (L2) penalties reduce variance when training accuracy is high but validation accuracy drops?" },
+    { "id": "d40", "subject": "AI_ML", "semester": 6, "title": "Precision vs recall and F1 score", "description": "When a dataset is heavily imbalanced, why is accuracy misleading and how do I decide between optimizing precision or recall?" }
   ],
   "queries": [
     { "q": "How does binary search work?", "relevant": ["d01"], "kind": "paraphrase" },
@@ -67,6 +83,33 @@
     { "q": "difference between a counting lock and a binary lock", "relevant": ["d23"], "kind": "hard" },
     { "q": "should business logic go in the database", "relevant": ["d24"], "kind": "hard" },
     { "q": "explain searching a sorted array by halving", "relevant": ["d01"], "kind": "hard" },
-    { "q": "deadlock prevention", "relevant": ["d11"], "kind": "morphology" }
+    { "q": "deadlock prevention", "relevant": ["d11"], "kind": "morphology" },
+
+    { "q": "Bellman-Ford negative edges", "relevant": ["d25"], "kind": "exact" },
+    { "q": "shortest path when every edge costs the same", "relevant": ["d26"], "kind": "hard" },
+    { "q": "traversing graphs level by level vs going deep", "relevant": ["d26"], "kind": "paraphrase" },
+    { "q": "phantom reads and concurrency control", "relevant": ["d27"], "kind": "morphology" },
+    { "q": "why readers never block writers in Postgres", "relevant": ["d27"], "kind": "hard" },
+    { "q": "B+ tree BETWEEN range query", "relevant": ["d28"], "kind": "exact" },
+    { "q": "why CPU usage drops when swapping pages constantly", "relevant": ["d29"], "kind": "paraphrase" },
+    { "q": "working set thrashing", "relevant": ["d29"], "kind": "exact" },
+    { "q": "saving registers when switching tasks", "relevant": ["d30"], "kind": "morphology" },
+    { "q": "why switching threads costs less than switching processes", "relevant": ["d30", "d12"], "kind": "paraphrase" },
+    { "q": "TLS handshake symmetric key exchange", "relevant": ["d31"], "kind": "exact" },
+    { "q": "why websites switch from public key crypto to AES after connecting", "relevant": ["d31"], "kind": "hard" },
+    { "q": "finding the hardware address of my router from its IP", "relevant": ["d32"], "kind": "paraphrase" },
+    { "q": "ARP MAC lookup", "relevant": ["d32"], "kind": "exact" },
+    { "q": "fixed-length instructions load-store", "relevant": ["d33"], "kind": "exact" },
+    { "q": "comparing reduced and complex CPU instruction designs", "relevant": ["d33"], "kind": "paraphrase" },
+    { "q": "dirty bit cache policy", "relevant": ["d34"], "kind": "exact" },
+    { "q": "updating main memory immediately vs only on eviction", "relevant": ["d34"], "kind": "hard" },
+    { "q": "abstract classes versus interfaces", "relevant": ["d35"], "kind": "morphology" },
+    { "q": "preferring has-a over is-a relationships in OOP", "relevant": ["d36"], "kind": "hard" },
+    { "q": "avoiding deep subclass hierarchies", "relevant": ["d36"], "kind": "paraphrase" },
+    { "q": "mocking vs using a real database in tests", "relevant": ["d37"], "kind": "morphology" },
+    { "q": "why retrying a PUT request is safe but POST might duplicate", "relevant": ["d38"], "kind": "paraphrase" },
+    { "q": "HTTP idempotency", "relevant": ["d38"], "kind": "exact" },
+    { "q": "stopping a model from memorizing training data with L1 and L2", "relevant": ["d39"], "kind": "paraphrase" },
+    { "q": "why accuracy lies on rare-class classification tasks", "relevant": ["d40"], "kind": "hard" }
   ]
 }
