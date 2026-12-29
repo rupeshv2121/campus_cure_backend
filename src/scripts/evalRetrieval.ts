@@ -17,12 +17,13 @@
  */
 import "dotenv/config";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { prisma } from "../config/database.js";
 import { getEmbeddingProvider } from "../services/ai/embeddings/index.js";
 import { keywordRank } from "../services/search/keywordRetriever.js";
-import { reciprocalRankFusion, DEFAULT_WEIGHTS } from "../services/search/rrf.js";
+import { DEFAULT_WEIGHTS, reciprocalRankFusion } from "../services/search/rrf.js";
+import { createLocalEmbeddingProvider } from "./localEmbedder.js";
 
 interface CorpusDoc {
   id: string;
@@ -148,6 +149,7 @@ const main = async () => {
     .find((a) => a.startsWith("--text="))
     ?.split("=")[1] ?? "concat") as TextMode);
   const lexicalOnly = process.argv.includes("--lexical-only");
+  const useLocal = process.argv.includes("--local");
 
   const fixtures = JSON.parse(readFileSync(fixturesPath, "utf8")) as {
     corpus: CorpusDoc[];
@@ -155,12 +157,16 @@ const main = async () => {
   };
   const { corpus, queries } = fixtures;
 
-  const provider = lexicalOnly ? null : getEmbeddingProvider();
+  const provider = lexicalOnly
+    ? null
+    : useLocal
+      ? createLocalEmbeddingProvider()
+      : getEmbeddingProvider();
   if (!lexicalOnly && !provider) throw new Error("No embedding provider configured");
 
   console.log(
-    `Run date: ${new Date().toISOString()} | Mode: ${lexicalOnly ? "lexical-only (Postgres FTS + keyword)" : "full (keyword + FTS + vector + hybrid)"} | ` +
-      `Provider: ${provider ? `huggingface (${provider.model}, ${provider.dimensions}d)` : "skipped"}\n` +
+    `Run date: ${new Date().toISOString()} | Mode: ${lexicalOnly ? "lexical-only (Postgres FTS + keyword)" : useLocal ? "full (local Transformers.js + Postgres FTS)" : "full (keyword + FTS + vector + hybrid)"} | ` +
+      `Provider: ${provider ? `${useLocal ? "local-transformers" : "huggingface"} (${provider.model}, ${provider.dimensions}d)` : "skipped"}\n` +
       `Corpus: ${corpus.length} documents | Queries: ${queries.length} | embedding text: ${mode}\n`,
   );
 

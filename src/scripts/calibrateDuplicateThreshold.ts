@@ -15,12 +15,13 @@
  */
 import "dotenv/config";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { prisma } from "../config/database.js";
 import { DUPLICATE_SIMILARITY_THRESHOLD } from "../config/env.js";
-import { getEmbeddingProvider } from "../services/ai/embeddings/index.js";
 import { buildEmbeddingText } from "../repositories/embeddingRepository.js";
+import { getEmbeddingProvider } from "../services/ai/embeddings/index.js";
+import { createLocalEmbeddingProvider } from "./localEmbedder.js";
 
 interface Pair {
   label: "duplicate" | "distinct";
@@ -48,11 +49,14 @@ const main = async () => {
     pairs: Pair[];
   };
 
-  const provider = getEmbeddingProvider();
+  const useLocal = process.argv.includes("--local");
+  const provider = useLocal
+    ? createLocalEmbeddingProvider()
+    : getEmbeddingProvider();
   if (!provider) throw new Error("No embedding provider configured");
 
   console.log(
-    `Run date: ${new Date().toISOString()} | Provider: huggingface | Model: ${provider.model} (${provider.dimensions}d) | Configured threshold: ${DUPLICATE_SIMILARITY_THRESHOLD}\n` +
+    `Run date: ${new Date().toISOString()} | Provider: ${useLocal ? "local-transformers" : "huggingface"} | Model: ${provider.model} (${provider.dimensions}d) | Configured threshold: ${DUPLICATE_SIMILARITY_THRESHOLD}\n` +
       `Pairs: ${pairs.length}\n`,
   );
 
