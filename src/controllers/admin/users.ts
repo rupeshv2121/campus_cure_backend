@@ -229,7 +229,7 @@ export const getApprovedFaculty = async (
     // Return only approved faculty for assignment/reassignment flows.
     const faculty = await prisma.user.findMany({
       where: {
-        role: Role.FACULTY,
+        role: { in: [Role.FACULTY, Role.STAFF] },
         approvalStatus: ApprovalStatus.APPROVED,
       },
       select: {
@@ -239,6 +239,12 @@ export const getApprovedFaculty = async (
         approvalStatus: true,
         isActive: true,
         facultyProfile: {
+          select: {
+            department: true,
+            branch: true,
+          },
+        },
+        staffProfile: {
           select: {
             department: true,
             branch: true,

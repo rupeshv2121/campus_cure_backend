@@ -39,7 +39,7 @@ import { withRetry } from "../utils/retry.js";
 /**
  * Roles a stranger may create for themselves via the public register endpoint.
  */
-const SELF_SERVICE_ROLES: Role[] = [Role.STUDENT, Role.FACULTY];
+const SELF_SERVICE_ROLES: Role[] = [Role.STUDENT, Role.FACULTY, Role.STAFF];
 
 /**
  * Roles that may only be created by an existing SUPER_ADMIN.
@@ -83,13 +83,18 @@ const isRequestFromActiveSuperAdmin = async (req: Request): Promise<boolean> => 
 // 1. Register (Student / Faculty / Admin)
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password, role, userID } = req.body;
+    const { name, email, password, role, userID, department } = req.body;
 
     // Validate required fields
     if (!name || !email || !password || !role || !userID) {
       res.status(400).json({ error: "All fields are required" });
       return;
     }
+
+    const normalizedDepartment =
+      typeof department === "string" && department.trim().length > 0
+        ? department.trim()
+        : "Not Set";
 
     // Validate role
     const requestedRole = role as Role;
@@ -165,7 +170,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
           data: {
             userId: user.id,
             enrollmentNumber: userID,
-            department: "Not Set",
+            department: normalizedDepartment,
             branch: "Not Set",
             semester: 1,
             phoneNumber: "Not Set",
@@ -181,11 +186,23 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         prisma.facultyProfile.create({
           data: {
             userId: user.id,
-            department: "Not Set",
+            department: normalizedDepartment,
             branch: "Not Set",
             phoneNumber: "Not Set",
             address: "Not Set",
             subjects: [],
+          },
+        }),
+      );
+    } else if (role === "STAFF") {
+      await withRetry(() =>
+        prisma.staffProfile.create({
+          data: {
+            userId: user.id,
+            department: normalizedDepartment,
+            branch: "Not Set",
+            phoneNumber: "Not Set",
+            address: "Not Set",
           },
         }),
       );

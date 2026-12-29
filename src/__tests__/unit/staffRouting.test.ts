@@ -13,6 +13,7 @@
  *   whatever their department and however busy they are.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApprovalStatus, Role } from "@prisma/client";
 
 const db = vi.hoisted(() => ({
   prisma: {
@@ -234,18 +235,49 @@ describe("rankCandidates — the fan bug", () => {
   });
 });
 
-describe("listDirectory — consent", () => {
-  /**
-   * The roadmap cut a student directory as a harassment vector. What makes a
-   * staff directory different is consent, so the opt-in filter is the whole
-   * justification for the feature existing — not a preference toggle.
-   */
-  it("queries only opted-in profiles", async () => {
+describe("listDirectory — automatic inclusion", () => {
+  it("queries approved active faculty and staff with a profile", async () => {
     setStaff([]);
     await listDirectory({});
 
     const where = db.prisma.user.findMany.mock.calls[0]![0].where;
-    expect(where.facultyProfile.directoryOptIn).toBe(true);
+    expect(where.role).toEqual({ in: [Role.FACULTY, Role.STAFF] });
+    expect(where.approvalStatus).toBe(ApprovalStatus.APPROVED);
+    expect(where.isActive).toBe(true);
+    expect(where.OR).toEqual([
+      { facultyProfile: { isNot: null } },
+      { staffProfile: { isNot: null } },
+    ]);
+    expect(where).not.toHaveProperty("facultyProfile.directoryOptIn");
+  });
+
+  it("includes and maps dedicated staff profiles", async () => {
+    setStaff([{
+      id: "plumber",
+      name: "Pavan Plumber",
+      email: "plumber@campus.test",
+      facultyProfile: null,
+      staffProfile: {
+        department: "Maintenance",
+        staffRole: "Plumber",
+        handlesCategories: ["PLUMBING"],
+        phoneNumber: "9876543210",
+      },
+    }]);
+
+    const entries = await listDirectory({});
+
+    expect(entries).toEqual([{
+      id: "plumber",
+      name: "Pavan Plumber",
+      department: "Maintenance",
+      staffRole: "Plumber",
+      isTeaching: false,
+      handlesCategories: ["PLUMBING"],
+      subjects: [],
+      email: "plumber@campus.test",
+      phoneNumber: "9876543210",
+    }]);
   });
 
   it("never returns the home address", async () => {
@@ -268,30 +300,39 @@ describe("listDirectory — consent", () => {
   });
 
   it("filters by category when asked", async () => {
-    setStaff([]);
-    await listDirectory({ category: "FAN" });
-
-    const where = db.prisma.user.findMany.mock.calls[0]![0].where;
-    expect(where.facultyProfile.handlesCategories).toEqual({ has: "FAN" });
+    setStaff([ELECTRICIAN, LECTURER]);
+    const entries = await listDirectory({ category: "FAN" });
+    expect(entries.map((entry) => entry.id)).toEqual(["elec"]);
   });
 
   it("ignores an unknown category rather than returning nothing", async () => {
-    setStaff([]);
-    await listDirectory({ category: "PLUMBING" });
-
-    const where = db.prisma.user.findMany.mock.calls[0]![0].where;
-    expect(where.facultyProfile).not.toHaveProperty("handlesCategories");
+    setStaff([ELECTRICIAN]);
+    expect(await listDirectory({ category: "PLUMBING" })).toEqual([{
+      id: "elec",
+      name: "Zara Electrician",
+      department: "Maintenance",
+      staffRole: "Electrician",
+      isTeaching: false,
+      handlesCategories: ["FAN", "LIGHT"],
+      subjects: [],
+      email: "elec@campus.test",
+      phoneNumber: "9876543210",
+    }]);
   });
 
   it.each([
-    [true, true],
-    [false, false],
-    [null, undefined],
-  ])("teaching filter %s", async (input, expected) => {
-    setStaff([]);
-    await listDirectory({ teaching: input });
-
-    const where = db.prisma.user.findMany.mock.calls[0]![0].where;
-    expect(where.facultyProfile.isTeaching).toBe(expected);
+    [true],
+    [false],
+    [null],
+  ])("teaching filter %s", async (input) => {
+    setStaff([ELECTRICIAN, LECTURER]);
+    const entries = await listDirectory({ teaching: input });
+    if (input === true) {
+      expect(entries.map((entry) => entry.id)).toEqual(["lect"]);
+    } else if (input === false) {
+      expect(entries.map((entry) => entry.id)).toEqual(["elec"]);
+    } else {
+      expect(entries.map((entry) => entry.id)).toEqual(["elec", "lect"]);
+    }
   });
 });

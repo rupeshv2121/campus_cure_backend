@@ -37,6 +37,7 @@ model User {
   doubtViews              DoubtView[]
   doubtUpvotes            DoubtUpvote[]
   facultyProfile          FacultyProfile?
+  staffProfile            StaffProfile?
   studentProfile          StudentProfile?
   notifications           Notification[]
   /// CC-40. One switch for all notification email. Transactional only - about
@@ -109,6 +110,23 @@ model StudentProfile {
   totalActiveComplaints Int      @default(0)
   totalComplaints       Int      @default(0)
   user                  User     @relation(fields: [userId], references: [id])
+}
+
+model StaffProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  department        String
+  branch            String
+  phoneNumber       String
+  address           String
+  staffRole         String?
+  handlesCategories String[] @default([])
+  directoryOptIn    Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id])
+
+  @@index([handlesCategories], type: Gin)
 }
 
 /// Despite the name this row backs BOTH teaching and non-teaching staff
@@ -490,6 +508,7 @@ model HiddenChatMessage {
 enum Role {
   STUDENT
   FACULTY
+  STAFF
   ADMIN
   SUPER_ADMIN
 }

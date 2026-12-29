@@ -147,10 +147,13 @@ export const rankCandidates = async (
 
   const staff = await prisma.user.findMany({
     where: {
-      role: Role.FACULTY,
+      role: { in: [Role.FACULTY, Role.STAFF] },
       approvalStatus: ApprovalStatus.APPROVED,
       isActive: true,
-      facultyProfile: { isNot: null },
+      OR: [
+        { facultyProfile: { isNot: null } },
+        { staffProfile: { isNot: null } },
+      ],
     },
     select: {
       id: true,
@@ -160,6 +163,13 @@ export const rankCandidates = async (
         select: {
           department: true,
           isTeaching: true,
+          staffRole: true,
+          handlesCategories: true,
+        },
+      },
+      staffProfile: {
+        select: {
+          department: true,
           staffRole: true,
           handlesCategories: true,
         },
@@ -184,7 +194,21 @@ export const rankCandidates = async (
   );
 
   const candidates: Candidate[] = staff.map((member) => {
-    const profile = member.facultyProfile!;
+    const facultyProfile = member.facultyProfile;
+    const staffProfile = member.staffProfile;
+    const profile = facultyProfile
+      ? {
+          department: facultyProfile.department,
+          isTeaching: facultyProfile.isTeaching,
+          staffRole: facultyProfile.staffRole,
+          handlesCategories: facultyProfile.handlesCategories,
+        }
+      : {
+          department: staffProfile!.department,
+          isTeaching: false,
+          staffRole: staffProfile!.staffRole,
+          handlesCategories: staffProfile!.handlesCategories,
+        };
     const reason = classify(profile, category, options.department ?? null);
 
     return {
@@ -230,13 +254,11 @@ export interface DirectoryEntry {
 /**
  * The staff directory.
  *
- * Only `directoryOptIn` profiles appear, and a profile that has not opted in
- * is **absent**, not present-with-blanks. Listing someone as "contact hidden"
- * still confirms they work here and in which department, which is more than
- * they agreed to share.
+ * Every approved, active faculty and staff member is included. Directory
+ * visibility is not controlled by a manual opt-in setting.
  *
- * `address` is never returned. It is on the profile for administrative use and
- * has no place in a directory that every student can read.
+ * `address` is never returned. It is on the profile for administrative use
+ * and has no place in a directory that authenticated institution members read.
  */
 export const listDirectory = async (filters: {
   category?: string | null;
@@ -249,16 +271,13 @@ export const listDirectory = async (filters: {
 
   const staff = await prisma.user.findMany({
     where: {
-      role: Role.FACULTY,
+      role: { in: [Role.FACULTY, Role.STAFF] },
       approvalStatus: ApprovalStatus.APPROVED,
       isActive: true,
-      facultyProfile: {
-        directoryOptIn: true,
-        ...(category ? { handlesCategories: { has: category } } : {}),
-        ...(typeof filters.teaching === "boolean"
-          ? { isTeaching: filters.teaching }
-          : {}),
-      },
+      OR: [
+        { facultyProfile: { isNot: null } },
+        { staffProfile: { isNot: null } },
+      ],
       ...(filters.query
         ? { name: { contains: filters.query, mode: "insensitive" as const } }
         : {}),
@@ -277,12 +296,43 @@ export const listDirectory = async (filters: {
           phoneNumber: true,
         },
       },
+      staffProfile: {
+        select: {
+          department: true,
+          staffRole: true,
+          handlesCategories: true,
+          phoneNumber: true,
+        },
+      },
     },
     orderBy: { name: "asc" },
   });
 
   return staff.map((member) => {
-    const profile = member.facultyProfile!;
+    const facultyProfile = member.facultyProfile;
+    const staffProfile = member.staffProfile;
+    const profile = facultyProfile
+      ? {
+          department: facultyProfile.department,
+          staffRole: facultyProfile.staffRole,
+          isTeaching: facultyProfile.isTeaching,
+          handlesCategories: facultyProfile.handlesCategories,
+          subjects: facultyProfile.subjects,
+          phoneNumber: facultyProfile.phoneNumber,
+        }
+      : {
+          department: staffProfile!.department,
+          staffRole: staffProfile!.staffRole,
+          isTeaching: false,
+          handlesCategories: staffProfile!.handlesCategories,
+          subjects: [] as string[],
+          phoneNumber: staffProfile!.phoneNumber,
+        };
+
+    if (category && !profile.handlesCategories.includes(category)) return null;
+    if (typeof filters.teaching === "boolean" &&
+        profile.isTeaching !== filters.teaching) return null;
+
     return {
       id: member.id,
       name: member.name,
@@ -299,7 +349,7 @@ export const listDirectory = async (filters: {
           ? profile.phoneNumber
           : null,
     };
-  });
+  }).filter((entry): entry is DirectoryEntry => entry !== null);
 };
 
 /** Exposed for the test suite. */

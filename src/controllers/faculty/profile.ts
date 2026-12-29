@@ -290,10 +290,8 @@ export const updateFacultyProfile = async (
 /**
  * CC-27: the staff directory.
  *
- * Readable by any authenticated member of the institution, because the point
- * is that a student with a flooded bathroom can find the plumber. Only
- * profiles that opted in appear at all — see listDirectory for why absence
- * beats redaction.
+ * Readable by any authenticated member of the institution. All approved,
+ * active faculty and staff appear regardless of manual opt-in state.
  */
 export const getStaffDirectory = async (
   req: AuthRequest,

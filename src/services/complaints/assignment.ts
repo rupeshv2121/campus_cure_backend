@@ -53,7 +53,7 @@ export const isAssignmentHistoryColumnError = (error: unknown): boolean => {
   return false;
 };
 
-/** Only approved faculty accounts can hold a complaint (that includes CC-27 non-teaching staff). */
+/** Approved faculty and staff accounts can hold complaints. */
 const loadAssignee = async (facultyId: string) => {
   const faculty = await prisma.user.findUnique({
     where: { id: facultyId },
@@ -61,7 +61,7 @@ const loadAssignee = async (facultyId: string) => {
   });
   if (
     !faculty ||
-    faculty.role !== Role.FACULTY ||
+    (faculty.role !== Role.FACULTY && faculty.role !== Role.STAFF) ||
     faculty.approvalStatus !== ApprovalStatus.APPROVED
   ) {
     throw new ComplaintError("Invalid faculty member", 400);
