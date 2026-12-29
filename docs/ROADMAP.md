@@ -14,7 +14,7 @@ never reused. Effort is in ideal working days for one developer.
 | Frontend | React 18 + Vite 7 + shadcn/Radix + antd 6 + TanStack Query |
 | Deploy | Vercel serverless (`campus_cure_backend/api/index.ts`) + daily cron |
 | Shipped | 5 roles (`STUDENT`, `FACULTY`, `STAFF`, `ADMIN`, `SUPER_ADMIN`), doubts/answers/upvotes/moderation, complaints w/ SLA escalation + feedback, in-app notifications, encrypted face login, TOTP 2FA, privacy/data-rights UI, super-admin audit log & admin management UI, email preference toggle, SMTP password reset |
-| Missing / pending (as of 2026-12-29) | Hindi beyond the complaint journey (CC-71), optional service extraction (CC-72), verified email domain (CC-40/CC-63), live staging/device checks (Telegram, browser push, offline cache, privacy erasure on disposable account), live throttled frontend route timing |
+| Missing / pending (as of 2026-12-29) | Optional service extraction (CC-72), verified email domain (CC-40/CC-63), live staging/device checks (Telegram, browser push, offline cache, privacy erasure on disposable account), live throttled frontend route timing, funded HF credits for vector evals (CC-13). *(CC-71 Hindi scope formally narrowed to navigation + complaint journey on 2026-12-29.)* |
 
 ## Architecture decisions
 
@@ -341,9 +341,8 @@ What is still open:
 
 | Item | Kind | Notes |
 |---|---|---|
-| CC-71 Hindi for the remaining screens | Build / scope decision | Doubt community, dashboards, profile, admin. Finish or formally narrow scope to complaint journey |
-| CC-71 Hindi for server-generated text | Build / scope decision | Notification, email, push and error text is written in English by the backend; needs a stored language per user |
-| CC-72: read-only handlers into query services | Refactor (optional) | `getDoubtById` (duplicated for faculty), dashboards, analytics |
+| CC-71 Hindi terminology review | Manual (optional polish) | Scope formally narrowed (2026-12-29) to login, sidebar navigation, Raise Complaint, My Complaints, and staff complaint queue (per-browser `cc-lang`); other screens and server-generated text stay English |
+| CC-72 / scale items (deferred) | Optional (deferred 2026-12-29) | Read-only handler extraction, shared rate-limit store, persistent duplicate links, and category-specific SLA policies are deferred outside the release critical path |
 | Email to every user (CC-40, CC-63) | Needs a domain | Without one, Resend only delivers to the account owner. See [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §2 |
 | Error tracking (CC-05) | Needs Sentry DSNs | Built and dormant (deferred unless enabled) |
 | Live staging/device checks | Manual | Telegram, browser push, offline cache/logout wipe, disposable-account erasure test, and recording deployment IDs/browser/device evidence. See [MANUAL-CHECKLIST.md](MANUAL-CHECKLIST.md) §0 & §5 |
@@ -386,7 +385,7 @@ What is still open:
 | CC-63 | [Email sign-in codes](specs/CC-63-email-otp.md) | **Implemented** 2026-10-04 — dormant until a domain is verified and `EMAIL_REDIRECT_TO` cleared |
 | CC-41 | [Browser push notifications](specs/CC-41-web-push.md) | **Implemented** 2026-10-04 — migration applied; server path verified live; needs VAPID keys in Vercel |
 | CC-70 | [Installable app + offline reading](specs/CC-70-pwa.md) | **Implemented** 2026-10-04 — build verified; device check outstanding |
-| CC-71 | [Hindi (i18n)](specs/CC-71-i18n.md) | **Implemented** 2026-10-04 — complaint journey in Hindi; other screens still English |
+| CC-71 | [Hindi (i18n)](specs/CC-71-i18n.md) | **Shipped (scoped)** 2026-12-29 — owner narrowed scope to login, navigation, and complaint journey; remaining screens and server text stay English |
 | CC-72 | [Controller split](specs/CC-72-controller-split.md) | **Stages 1 and 2 done** 2026-10-04 — split by area; complaint and answer workflows moved into services; answer moderation route fixed |
 | CC-20 | [Doubt tags](specs/CC-20-tags.md) | **Shipped** 2026-09-21 — migration applied |
 | CC-21 | [Doubt bookmarks](specs/CC-21-bookmarks.md) | **Shipped** 2026-09-21 — migration applied |
