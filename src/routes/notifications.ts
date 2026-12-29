@@ -18,6 +18,7 @@ import {
   unsubscribeTokenExists,
 } from "../services/email/notificationEmail.js";
 import { escapeHtml } from "../services/email/templates.js";
+import { prisma } from "../config/database.js";
 
 const router = express.Router();
 
@@ -85,6 +86,26 @@ router.post("/unsubscribe/:token", async (req, res) => {
         "<p style=\"margin:0;font-size:15px;line-height:1.6;\">You will not receive notification emails from CampusCure. Notifications still appear in the app, and you can turn emails back on from your profile.</p>",
       ),
     );
+});
+
+router.patch("/email-preference", authenticate, async (req: AuthRequest, res) => {
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== "boolean") {
+      res.status(400).json({ error: "enabled must be a boolean" });
+      return;
+    }
+
+    try {
+      const user = await prisma.user.update({
+        where: { id: req.user!.id },
+        data: { emailNotifications: enabled },
+        select: { emailNotifications: true },
+      });
+      res.json({ emailNotifications: user.emailNotifications });
+    } catch (error) {
+      console.error("Could not update email notification preference:", error);
+      res.status(500).json({ error: "Could not update email notification preference" });
+    }
 });
 
 // Get user notifications

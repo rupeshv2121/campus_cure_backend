@@ -188,6 +188,7 @@ export const getAuditLog = async (
       actorId: asString(req.query.actorId),
       targetType: asString(req.query.targetType),
       targetId: asString(req.query.targetId),
+      search: asString(req.query.search)?.slice(0, 100),
       from: asDate(req.query.from),
       to: asDate(req.query.to),
       page: Number(req.query.page) || 1,
