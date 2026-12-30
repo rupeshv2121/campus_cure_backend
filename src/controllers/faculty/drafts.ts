@@ -207,7 +207,7 @@ export const requestAnswerDraft = async (
       return;
     }
 
-    const result = await generateDraftForDoubt(doubt);
+    const result = await generateDraftForDoubt(doubt, { allowFallback: true });
     res.json(result);
   } catch (error) {
     console.error("Error generating answer draft:", error);

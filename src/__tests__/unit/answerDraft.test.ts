@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const chat = vi.hoisted(() => ({ completeWithFallback: vi.fn() }));
 const repo = vi.hoisted(() => ({ findSimilarDoubtsToDoubt: vi.fn() }));
+const searchRepo = vi.hoisted(() => ({ fullTextSearchDoubts: vi.fn() }));
 const db = vi.hoisted(() => ({
   prisma: {
     doubt: { findMany: vi.fn() },
@@ -18,6 +19,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock("../../services/ai/chat/index.js", () => chat);
 vi.mock("../../repositories/embeddingRepository.js", () => repo);
+vi.mock("../../repositories/searchRepository.js", () => searchRepo);
 vi.mock("../../config/database.js", () => db);
 vi.mock("../../config/env.js", () => ({
   AI_ENABLED: true,
@@ -51,6 +53,7 @@ beforeEach(() => {
     { id: "d2", distance: 0.3 },
     { id: "d3", distance: 0.4 },
   ]);
+  searchRepo.fullTextSearchDoubts.mockResolvedValue([]);
   db.prisma.answer.findMany.mockResolvedValue([groundingAnswer("a1")]);
   chat.completeWithFallback.mockResolvedValue({
     content: "Collisions are handled by chaining or open addressing.",
@@ -134,6 +137,50 @@ describe("generateDraftForDoubt", () => {
       expect(result.created).toBe(false);
       expect(result.reason).toMatch(/no grounding/i);
       expect(chat.completeWithFallback).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("on-demand faculty fallback (allowFallback: true)", () => {
+    it("falls back to FTS approved answers when vector grounding is empty", async () => {
+      repo.findSimilarDoubtsToDoubt.mockResolvedValue([]);
+      searchRepo.fullTextSearchDoubts.mockResolvedValue([
+        { id: "d-fts", rank: 0.7 },
+      ]);
+      db.prisma.answer.findMany.mockResolvedValue([groundingAnswer("a-fts")]);
+
+      const result = await generateDraftForDoubt(doubt, {
+        allowFallback: true,
+      });
+
+      expect(result.created).toBe(true);
+      expect(searchRepo.fullTextSearchDoubts).toHaveBeenCalledWith(
+        expect.stringContaining("hash tables"),
+        { subject: "DSA", excludeId: "d1" },
+        expect.any(Number),
+      );
+      expect(db.prisma.answerDraft.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ sourceIds: ["a-fts"] }),
+        }),
+      );
+    });
+
+    it("generates an ungrounded AI suggestion when no campus answers match", async () => {
+      repo.findSimilarDoubtsToDoubt.mockResolvedValue([]);
+      searchRepo.fullTextSearchDoubts.mockResolvedValue([]);
+      db.prisma.answer.findMany.mockResolvedValue([]);
+
+      const result = await generateDraftForDoubt(doubt, {
+        allowFallback: true,
+      });
+
+      expect(result.created).toBe(true);
+      expect(chat.completeWithFallback).toHaveBeenCalled();
+      expect(db.prisma.answerDraft.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ sourceIds: [] }),
+        }),
+      );
     });
   });
 

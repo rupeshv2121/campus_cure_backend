@@ -19,6 +19,7 @@ import {
 } from "../../config/env.js";
 import { prisma } from "../../config/database.js";
 import { findSimilarDoubtsToDoubt } from "../../repositories/embeddingRepository.js";
+import { fullTextSearchDoubts } from "../../repositories/searchRepository.js";
 import { completeWithFallback } from "./chat/index.js";
 
 /** Approved answers pulled in as grounding. */
@@ -49,6 +50,11 @@ const SYSTEM_PROMPT = [
   "  plainly which part you cannot address.",
   "- Write for a student: direct, concrete, and complete in a few short",
   "  paragraphs. Use an example when it genuinely aids understanding.",
+  "- Format in clean, readable PLAIN TEXT only:",
+  "  * Do NOT use Markdown (no **bold**, no ## headings, no --- rules, no ```).",
+  "  * Do NOT use LaTeX (no \\( ... \\), no \\[ ... \\], no \\frac, \\sum, \\boxed, \\text, \\quad, or \\begin{aligned}).",
+  "  * Use plain Unicode math symbols instead (x², x³, ±, √, Δ, ∑, ×, ·, ÷, ≤, ≥, ≠, →) and readable fractions like (n(n+1)(2n+1)) / 6.",
+  "  * Use numbered sections (1., 2.), short lines, and blank lines between steps so the answer reads cleanly in a plain text box.",
   "- Do not greet, sign off, or mention that you are an AI.",
   "- Output only the answer text.",
 ].join("\n");
@@ -84,29 +90,55 @@ const draftedDoubtIds = async (): Promise<string[]> => {
   return rows.map((row) => row.doubtId);
 };
 
-/**
- * Approved answers to semantically similar doubts, via CC-11's hybrid search.
- * Returns an empty array when nothing relevant exists — which stops generation.
- */
-const gatherGrounding = async (doubt: {
-  id: string;
-  title: string;
-  description: string;
-  subject: string;
-}): Promise<GroundingSource[]> => {
-  // A relevance FLOOR, not just a ranking. Uses the doubt's stored embedding,
-  // so this costs no provider call.
-  const similar = await findSimilarDoubtsToDoubt(doubt.id, {
-    subject: doubt.subject,
-    limit: MAX_SOURCES + 2,
-    maxDistance: 1 - GROUNDING_SIMILARITY_THRESHOLD,
-  });
+const UNGROUNDED_SYSTEM_PROMPT = [
+  "You are helping a university faculty member draft an answer to a student's doubt.",
+  "",
+  "No previously approved campus answers matched this doubt, so draft a clear,",
+  "accurate explanation from first principles.",
+  "",
+  "Rules:",
+  "- Be accurate, direct, and concrete. Show key steps, formulas, or a short",
+  "  example when it genuinely aids understanding.",
+  "- If the question is ambiguous or missing details, note what assumption you",
+  "  made or ask for the missing information plainly.",
+  "- Do not invent course-specific policies, citations, or grades.",
+  "- Format in clean, readable PLAIN TEXT only:",
+  "  * Do NOT use Markdown (no **bold**, no ## headings, no --- rules, no ```).",
+  "  * Do NOT use LaTeX (no \\( ... \\), no \\[ ... \\], no \\frac, \\sum, \\boxed, \\text, \\quad, or \\begin{aligned}).",
+  "  * Use plain Unicode math symbols instead (x², x³, ±, √, Δ, ∑, ×, ·, ÷, ≤, ≥, ≠, →) and readable fractions like (n(n+1)(2n+1)) / 6.",
+  "  * Use numbered sections (1., 2.), short lines, and blank lines between steps so the answer reads cleanly in a plain text box.",
+  "- Do not greet, sign off, or mention that you are an AI.",
+  "- Output only the answer text.",
+].join("\n");
 
-  if (similar.length === 0) return [];
+const stripHtmlForPrompt = (raw: string): string =>
+  raw
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export interface GenerateDraftOptions {
+  /**
+   * When true (used for explicit faculty on-demand requests), fall back to
+   * Postgres full-text search grounding if vector grounding finds nothing, and
+   * finally allow an ungrounded AI suggestion so faculty still get a starting
+   * draft for brand-new topics. The draft is ALWAYS pending faculty review.
+   */
+  allowFallback?: boolean;
+}
+
+const fetchApprovedAnswers = async (doubtIds: string[]): Promise<GroundingSource[]> => {
+  if (doubtIds.length === 0) return [];
 
   const answers = await prisma.answer.findMany({
     where: {
-      doubtId: { in: similar.map((d) => d.id) },
+      doubtId: { in: doubtIds },
       approvalStatus: "APPROVED",
     },
     select: {
@@ -128,15 +160,69 @@ const gatherGrounding = async (doubt: {
   }));
 };
 
+/**
+ * Approved answers to semantically similar doubts, via stored embeddings.
+ * When `allowFallback` is true and vector retrieval finds nothing (for example
+ * because the doubt has no embedding yet), falls back to Postgres full-text
+ * search within the same subject.
+ */
+const gatherGrounding = async (
+  doubt: {
+    id: string;
+    title: string;
+    description: string;
+    subject: string;
+  },
+  allowFallback = false,
+): Promise<GroundingSource[]> => {
+  // A relevance FLOOR, not just a ranking. Uses the doubt's stored embedding,
+  // so this costs no provider call.
+  const similar = await findSimilarDoubtsToDoubt(doubt.id, {
+    subject: doubt.subject,
+    limit: MAX_SOURCES + 2,
+    maxDistance: 1 - GROUNDING_SIMILARITY_THRESHOLD,
+  });
+
+  const vectorSources = await fetchApprovedAnswers(similar.map((d) => d.id));
+  if (vectorSources.length > 0 || !allowFallback) {
+    return vectorSources;
+  }
+
+  // Fallback for doubts without stored embeddings (e.g. while HF returns 402).
+  const searchQuery = stripHtmlForPrompt(`${doubt.title} ${doubt.description}`);
+  if (!searchQuery) return [];
+
+  const ftsMatches = await fullTextSearchDoubts(
+    searchQuery,
+    { subject: doubt.subject, excludeId: doubt.id },
+    MAX_SOURCES + 2,
+  ).catch(() => []);
+
+  return fetchApprovedAnswers(ftsMatches.map((m) => m.id));
+};
+
 const buildUserPrompt = (
   doubt: { title: string; description: string; subject: string },
   sources: GroundingSource[],
-): string =>
-  [
+): string => {
+  const cleanDescription = stripHtmlForPrompt(doubt.description);
+
+  if (sources.length === 0) {
+    return [
+      `Subject: ${doubt.subject}`,
+      `Student's doubt: ${doubt.title}`,
+      "",
+      cleanDescription,
+      "",
+      "Draft a clear, accurate answer to the student's doubt.",
+    ].join("\n");
+  }
+
+  return [
     `Subject: ${doubt.subject}`,
     `Student's doubt: ${doubt.title}`,
     "",
-    doubt.description,
+    cleanDescription,
     "",
     "--- Previously approved answers to similar doubts ---",
     ...sources.map(
@@ -148,29 +234,36 @@ const buildUserPrompt = (
     "",
     "Draft an answer to the student's doubt using only the material above.",
   ].join("\n");
+};
 
 /**
  * Generate and store one draft. Never throws — draft generation is an
  * enhancement and must not break whatever triggered it.
  */
-export const generateDraftForDoubt = async (doubt: {
-  id: string;
-  title: string;
-  description: string;
-  subject: string;
-}): Promise<DraftResult> => {
+export const generateDraftForDoubt = async (
+  doubt: {
+    id: string;
+    title: string;
+    description: string;
+    subject: string;
+  },
+  options: GenerateDraftOptions = {},
+): Promise<DraftResult> => {
   if (!AI_ENABLED) return { created: false, reason: "AI disabled" };
 
   try {
-    const sources = await gatherGrounding(doubt);
+    const sources = await gatherGrounding(doubt, options.allowFallback === true);
 
-    if (sources.length === 0) {
+    if (sources.length === 0 && !options.allowFallback) {
       return { created: false, reason: "no grounding material found" };
     }
 
+    const systemPrompt =
+      sources.length > 0 ? SYSTEM_PROMPT : UNGROUNDED_SYSTEM_PROMPT;
+
     const completion = await completeWithFallback(
       [
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: systemPrompt },
         { role: "user", content: buildUserPrompt(doubt, sources) },
       ],
       // Generous: reasoning models spend part of this before writing anything.
