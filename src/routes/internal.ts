@@ -8,6 +8,7 @@ import { purgeExpiredRefreshTokens } from "../services/auth/refreshTokens.js";
 import { purgeExpiredFaceChallenges } from "../services/auth/faceChallenge.js";
 import { purgeExpiredMfaRecords } from "../services/auth/mfa.js";
 import { getSlaStats, runSlaSweep } from "../services/sla/escalation.js";
+import { AUDIT_RETENTION_DAYS, pruneExpiredAuditLogs } from "../services/audit/auditLog.js";
 import { runRetentionSweep } from "../services/privacy/retention.js";
 import { sweepAttachments } from "../services/storage/attachments.js";
 import {
@@ -250,6 +251,10 @@ const dailyHandler = async (req: Request, res: Response): Promise<void> => {
   await step("drafts", () => runDraftGeneration());
   await step("purgedRefreshTokens", async () => ({
     deleted: await purgeExpiredRefreshTokens(),
+  }));
+  await step("prunedAuditLogs", async () => ({
+    retentionDays: AUDIT_RETENTION_DAYS,
+    deleted: await pruneExpiredAuditLogs(AUDIT_RETENTION_DAYS),
   }));
   // CC-02: unconfirmed uploads and files whose parent was deleted. Objects are
   // billable whether or not anything points at them, so this runs nightly.

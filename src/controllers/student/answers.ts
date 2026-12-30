@@ -14,6 +14,7 @@ import {
 } from "@prisma/client";
 import type { Response } from "express";
 import { prisma } from "../../config/database.js";
+import { suggestAnswerForStudent } from "../../services/ai/answerDraft.js";
 import {
   extractInlineImageIds,
   prepareContent,
@@ -146,7 +147,7 @@ export const postAnswer = async (
 ): Promise<void> => {
   try {
     const doubtId = req.params.doubtId as string;
-    const { content, attachmentIds, contentFormat } = req.body;
+    const { content, attachmentIds, contentFormat, aiAssisted } = req.body;
 
     const preparedAnswer = prepareContent(content, contentFormat);
 
@@ -181,6 +182,7 @@ export const postAnswer = async (
           doubtId,
           answeredById: req.user!.id,
           approvalStatus: ApprovalStatus.PENDING,
+          aiAssisted: Boolean(aiAssisted),
         },
         include: {
           answeredBy: {
@@ -241,6 +243,48 @@ export const postAnswer = async (
     }
 
     console.error("Error posting answer:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+// 17a. Generate an AI-suggested answer for a student to review & submit
+// for faculty approval. Never touches the faculty-only AnswerDraft table.
+export const suggestStudentAnswer = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const doubtId = req.params.doubtId as string;
+    if (!doubtId) {
+      res.status(400).json({ error: "Doubt id is required" });
+      return;
+    }
+
+    const doubt = await prisma.doubt.findUnique({
+      where: { id: doubtId },
+      select: { id: true, title: true, description: true, subject: true },
+    });
+
+    if (!doubt) {
+      res.status(404).json({ error: "Doubt not found" });
+      return;
+    }
+
+    const result = await suggestAnswerForStudent(doubt);
+    if (!result.created || !result.content) {
+      res.status(503).json({
+        error: result.reason || "AI answer suggestion is unavailable right now",
+      });
+      return;
+    }
+
+    res.json({
+      content: result.content,
+      model: result.model,
+      grounded: result.grounded,
+    });
+  } catch (error) {
+    console.error("Error generating student AI answer suggestion:", error);
     res.status(500).json({ error: "Internal server error" });
   }
 };

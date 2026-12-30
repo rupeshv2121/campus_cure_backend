@@ -243,3 +243,20 @@ export const queryAuditLog = async (query: AuditQuery) => {
 
   return { entries, total, page, pageSize };
 };
+
+/**
+ * Default retention window for time-based pruning via the daily cron job.
+ * Updates and manual deletes remain blocked by the `audit_log_immutable` DB
+ * trigger; only `prune_expired_audit_logs()` sets the transaction-local flag.
+ */
+export const AUDIT_RETENTION_DAYS = 90;
+
+export const pruneExpiredAuditLogs = async (
+  retentionDays = AUDIT_RETENTION_DAYS,
+): Promise<number> => {
+  const days = Math.max(1, Math.floor(retentionDays));
+  const rows = await prisma.$queryRaw<Array<{ pruned: number }>>`
+    SELECT prune_expired_audit_logs(${days}::integer) AS pruned
+  `;
+  return Number(rows[0]?.pruned ?? 0);
+};

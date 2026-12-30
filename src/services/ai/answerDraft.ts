@@ -306,6 +306,64 @@ export const generateDraftForDoubt = async (
   }
 };
 
+export interface StudentSuggestionResult {
+  created: boolean;
+  content?: string;
+  model?: string;
+  grounded?: boolean;
+  reason?: string;
+}
+
+/**
+ * Generates an on-demand AI answer suggestion for a student WITHOUT reading
+ * or writing the faculty-only `AnswerDraft` table. The student can review/edit
+ * it and submit it for faculty moderation flagged with `aiAssisted: true`.
+ */
+export const suggestAnswerForStudent = async (doubt: {
+  id: string;
+  title: string;
+  description: string;
+  subject: string;
+}): Promise<StudentSuggestionResult> => {
+  if (!AI_ENABLED) return { created: false, reason: "AI disabled" };
+
+  try {
+    const sources = await gatherGrounding(doubt, true);
+    const systemPrompt =
+      sources.length > 0 ? SYSTEM_PROMPT : UNGROUNDED_SYSTEM_PROMPT;
+
+    const completion = await completeWithFallback(
+      [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: buildUserPrompt(doubt, sources) },
+      ],
+      { maxTokens: 1500, temperature: 0.3 },
+    );
+
+    if (!completion) {
+      return { created: false, reason: "all chat providers failed" };
+    }
+
+    const content = completion.content.trim();
+    if (!content) {
+      return { created: false, reason: "empty completion" };
+    }
+
+    return {
+      created: true,
+      content,
+      model: `${completion.provider}/${completion.model}`,
+      grounded: sources.length > 0,
+    };
+  } catch (error) {
+    console.error(
+      `[student-ai-suggest] failed for doubt ${doubt.id}:`,
+      (error as Error).message,
+    );
+    return { created: false, reason: (error as Error).message };
+  }
+};
+
 export interface DraftRunResult {
   considered: number;
   created: number;

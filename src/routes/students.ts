@@ -29,6 +29,7 @@ import {
   readDoubtFromImage,
   rejectComplaintResolution,
   submitComplaintFeedback,
+  suggestStudentAnswer,
   updateStudentProfile,
   upvoteAnswer,
   upvoteDoubt,
@@ -189,6 +190,15 @@ router.post(
   authenticate,
   authorize(Role.STUDENT),
   postAnswer,
+);
+
+// 16b. Generate an AI-suggested answer for a student to review & submit as
+// an "AI Answer" for faculty moderation (does not touch AnswerDraft).
+router.post(
+  "/doubts/:doubtId/ai-suggest-answer",
+  authenticate,
+  authorize(Role.STUDENT),
+  suggestStudentAnswer,
 );
 
 // 16. Mark an answer as accepted
