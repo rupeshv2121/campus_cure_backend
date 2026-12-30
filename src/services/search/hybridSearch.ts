@@ -50,6 +50,19 @@ const queryCache = new Map<string, { vector: number[]; at: number }>();
 
 const cacheKey = (query: string) => query.trim().toLowerCase();
 
+/** Strip rich-text HTML markup so tags/entities never pollute search terms. */
+const stripHtmlForSearch = (raw: string): string =>
+  raw
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+
 const getCachedVector = (query: string): number[] | undefined => {
   const hit = queryCache.get(cacheKey(query));
   if (!hit) return undefined;
@@ -112,6 +125,11 @@ export const hybridSearchDoubts = async (
   query: string,
   options: HybridSearchOptions = {},
 ): Promise<HybridSearchResult> => {
+  const cleanQuery = stripHtmlForSearch(query);
+  if (!cleanQuery) {
+    return { doubts: [], used: [], degraded: false };
+  }
+
   const limit = Math.min(Math.max(options.limit ?? 5, 1), 20);
   const enabled = new Set(options.retrievers ?? ["keyword", "fts", "vector"]);
   const filters: SearchFilters = {
@@ -123,24 +141,27 @@ export const hybridSearchDoubts = async (
   // Fetched once and reused: the keyword retriever ranks them, and the
   // matchedKeywords they produce are part of the response contract.
   const candidates = enabled.has("keyword")
-    ? await fetchKeywordCandidates(query, filters).catch((error) => {
+    ? await fetchKeywordCandidates(cleanQuery, filters).catch((error) => {
         console.error("[search] candidate fetch failed:", error.message);
         return [] as DoubtCandidate[];
       })
     : [];
 
-  const vector = enabled.has("vector") ? await embedQuery(query) : null;
+  const vector = enabled.has("vector") ? await embedQuery(cleanQuery) : null;
   const similarVectorIds = new Set<string>();
+  const ftsIds = new Set<string>();
 
   const results = (
     await Promise.all([
       enabled.has("keyword")
-        ? safely("keyword", async () => keywordRank(query, candidates))
+        ? safely("keyword", async () => keywordRank(cleanQuery, candidates))
         : null,
       enabled.has("fts")
-        ? safely("fts", async () =>
-            (await fullTextSearchDoubts(query, filters, 20)).map((r) => r.id),
-          )
+        ? safely("fts", async () => {
+            const matches = await fullTextSearchDoubts(cleanQuery, filters, 20);
+            for (const match of matches) ftsIds.add(match.id);
+            return matches.map((r) => r.id);
+          })
         : null,
       vector
         ? safely("vector", async () => {
@@ -183,10 +204,13 @@ export const hybridSearchDoubts = async (
   const missing = fused.map((f) => f.id).filter((id) => !known.has(id));
   for (const row of await hydrateDoubts(missing)) known.set(row.id, row);
 
+  const used = results.map((r) => r.source);
+  const vectorActive = used.includes("vector");
+
   const keywordMeta = new Map(
-    scoreByKeyword(query, candidates).map((c) => [c.id, c.matchedKeywords]),
+    scoreByKeyword(cleanQuery, candidates).map((c) => [c.id, c.matchedKeywords]),
   );
-  const queryKeywordCount = extractKeywords(query).length;
+  const queryKeywordCount = extractKeywords(cleanQuery).length;
   const minimumMatchedKeywords = Math.min(
     2,
     Math.ceil(queryKeywordCount / 2),
@@ -208,7 +232,8 @@ export const hybridSearchDoubts = async (
       if (
         options.minimumSimilarity !== undefined &&
         !similarVectorIds.has(row.id) &&
-        !keywordQualifiedIds.has(row.id)
+        !keywordQualifiedIds.has(row.id) &&
+        !(vectorActive ? false : ftsIds.has(row.id))
       ) {
         return null;
       }
@@ -217,8 +242,6 @@ export const hybridSearchDoubts = async (
     .filter((row): row is DoubtCandidate & { matchedKeywords: string[] } =>
       Boolean(row),
     );
-
-  const used = results.map((r) => r.source);
 
   return {
     doubts,

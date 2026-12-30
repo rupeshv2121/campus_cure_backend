@@ -83,28 +83,46 @@ export interface ExtractedDoubt {
  *    as `legible: false`, not as a confident hallucination of a plausible
  *    question, because the second failure is invisible to the student.
  */
-const INSTRUCTION = [
-  "You are transcribing a student's academic question from a photograph.",
-  "",
-  "Reply with ONLY a JSON object, no prose and no code fence:",
-  '{"title": string, "description": string, "subject": string|null,',
-  ' "labels": string[], "legible": boolean}',
-  "",
-  "title: a one-line summary of what is being asked, at most 100 characters.",
-  "description: the full question, transcribed faithfully. Preserve every",
-  "  number, variable and unit exactly as written. Describe any diagram in",
-  "  words so someone who cannot see the image can still answer.",
-  "subject: the academic subject if it is obvious, otherwise null.",
-  "labels: up to 5 short topic tags, lowercase.",
-  "legible: false if the image is too blurred, dark or cropped to read, or if",
-  "  it does not contain a question at all.",
-  "",
-  "DO NOT ANSWER THE QUESTION. Transcribe it only. The student is asking their",
-  "peers, and an answer here would replace the question they meant to post.",
-  "",
-  "If legible is false, set title and description to empty strings rather than",
-  "guessing at what the image might have said.",
-].join("\n");
+const buildInstruction = (allowedSubjects?: string[]): string => {
+  const cleanSubjects = (allowedSubjects ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const subjectLine = cleanSubjects.length
+    ? `subject: pick the single best matching subject from ONLY this exact list: ${cleanSubjects.join(", ")}. Copy the name verbatim, or return null if none fit.`
+    : "subject: the academic subject if it is obvious, otherwise null.";
+
+  return [
+    "You are transcribing a student's academic question from a photograph.",
+    "",
+    "Reply with ONLY a JSON object, no prose and no code fence:",
+    '{"title": string, "description": string, "subject": string|null,',
+    ' "labels": string[], "legible": boolean}',
+    "",
+    "title: a short, relevant, readable title for the question on a single line,",
+    "  at most 100 characters. DO NOT copy the entire question into the title;",
+    "  summarize the topic or task clearly so a reader immediately knows what the",
+    "  doubt is about (keep key symbols/terms when helpful).",
+    "description: the FULL question copied verbatim, word for word and line for",
+    "  line, exactly as written in the image. DO NOT summarize, paraphrase,",
+    "  simplify, or skip any part (keep prefixes, sub-parts like (i)/(ii), blanks",
+    "  like (......), units, variables, exponents, subscripts, and symbols exact).",
+    "  Describe any diagram in words after the transcribed text so someone who",
+    "  cannot see the image can still answer.",
+    subjectLine,
+    "labels: up to 5 short topic tags, lowercase.",
+    "legible: false if the image is too blurred, dark or cropped to read, or if",
+    "  it does not contain a question at all.",
+    "",
+    "DO NOT ANSWER THE QUESTION. Transcribe it only. The student is asking their",
+    "peers, and an answer here would replace the question they meant to post.",
+    "",
+    "If legible is false, set title and description to empty strings rather than",
+    "guessing at what the image might have said.",
+  ].join("\n");
+};
+
+const INSTRUCTION = buildInstruction();
 
 const MAX_TITLE = 100;
 const MAX_DESCRIPTION = 5000;
@@ -120,6 +138,7 @@ const MAX_LABELS = 5;
  */
 export const parseVisionJson = (
   content: string,
+  allowedSubjects?: string[],
 ): Omit<ExtractedDoubt, "model" | "provider"> | null => {
   const start = content.indexOf("{");
   const end = content.lastIndexOf("}");
@@ -147,10 +166,19 @@ export const parseVisionJson = (
       ? payload.description.trim().slice(0, MAX_DESCRIPTION)
       : "";
 
-  const subject =
+  const rawSubject =
     typeof payload.subject === "string" && payload.subject.trim()
       ? payload.subject.trim().slice(0, 100)
       : null;
+
+  let subject: string | null = rawSubject;
+  if (rawSubject && allowedSubjects && allowedSubjects.length > 0) {
+    const normalized = rawSubject.toLowerCase();
+    const matched = allowedSubjects.find(
+      (candidate) => candidate.trim().toLowerCase() === normalized,
+    );
+    subject = matched ?? null;
+  }
 
   // Routed through CC-20's normaliser so an image-derived tag is identical to
   // a typed one. Skipping it would quietly create a parallel tag vocabulary
@@ -187,6 +215,8 @@ export interface ExtractInput {
   attachmentId: string;
   /** The caller. Only the uploader may extract from their own image. */
   userId: string;
+  /** Valid subject options configured for this deployment. */
+  allowedSubjects?: string[];
 }
 
 /**
@@ -277,7 +307,7 @@ export const extractDoubtFromImage = async (
 
   const result = await describeImage(
     { data: bytes, mimeType: attachment.mimeType },
-    INSTRUCTION,
+    buildInstruction(input.allowedSubjects),
   );
 
   if (!result) {
@@ -287,7 +317,7 @@ export const extractDoubtFromImage = async (
     );
   }
 
-  const parsed = parseVisionJson(result.content);
+  const parsed = parseVisionJson(result.content, input.allowedSubjects);
 
   if (!parsed) {
     throw new VisionExtractionError(

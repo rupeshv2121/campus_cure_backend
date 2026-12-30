@@ -1111,9 +1111,12 @@ export const readDoubtFromImage = async (
       return;
     }
 
+    const { doubtSubjects } = await getPostingSettings();
+
     const draft = await extractDoubtFromImage({
       attachmentId: attachmentId.trim(),
       userId: req.user!.id,
+      allowedSubjects: doubtSubjects,
     });
 
     res.json(draft);

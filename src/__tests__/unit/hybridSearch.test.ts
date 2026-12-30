@@ -205,4 +205,41 @@ describe("hybridSearchDoubts", () => {
       "lexical",
     ]);
   });
+
+  it("strips rich-text HTML markup before searching or embedding", async () => {
+    await hybridSearchDoubts(
+      "<p><strong>Binary</strong> search&nbsp;complexity</p>",
+    );
+
+    expect(providerRef.current!.embed).toHaveBeenCalledWith([
+      "Binary search complexity",
+    ]);
+    expect(searchRepo.fetchKeywordCandidates).toHaveBeenCalledWith(
+      "Binary search complexity",
+      expect.any(Object),
+    );
+    expect(searchRepo.fullTextSearchDoubts).toHaveBeenCalledWith(
+      "Binary search complexity",
+      expect.any(Object),
+      expect.any(Number),
+    );
+  });
+
+  it("keeps stemmed FTS matches when vector search is unavailable", async () => {
+    providerRef.current = null;
+    searchRepo.fetchKeywordCandidates.mockResolvedValue([]);
+    searchRepo.fullTextSearchDoubts.mockResolvedValue([
+      { id: "stemmed", rank: 0.6 },
+    ]);
+    searchRepo.hydrateDoubts.mockResolvedValue([
+      row("stemmed", "How to sort an array quickly"),
+    ]);
+
+    const result = await hybridSearchDoubts("sorting arrays", {
+      minimumSimilarity: 0.45,
+    });
+
+    expect(result.degraded).toBe(true);
+    expect(result.doubts.map((doubt) => doubt.id)).toEqual(["stemmed"]);
+  });
 });
