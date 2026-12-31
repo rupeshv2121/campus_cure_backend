@@ -74,7 +74,7 @@ const OPTIONS: sanitizeHtml.IOptions = {
     // `class` only, and only where a renderer needs it. No `style`: it carries
     // expression(), url(javascript:) and layout attacks in old engines, and
     // buys nothing a class cannot.
-    span: ["class"],
+    span: ["class", "data-latex"],
     code: ["class"],
     pre: ["class"],
     // No `src`, ever. See INLINE_IMAGE below.

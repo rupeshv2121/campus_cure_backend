@@ -156,6 +156,15 @@ describe("what must survive", () => {
     expect(out).toContain("\\frac{a}{b}");
   });
 
+  it("keeps the exact LaTeX source on a KaTeX span", () => {
+    const out = sanitizeRichText(
+      '<span class="math-inline" data-latex="\\sum_{i=1}^{100} i^2">\\sum_{i=1}^{100} i^2</span>',
+    );
+
+    expect(out).toContain('class="math-inline"');
+    expect(out).toContain('data-latex="\\sum_{i=1}^{100} i^2"');
+  });
+
   it("keeps an http link and hardens it", () => {
     const out = sanitizeRichText('<a href="https://docs.python.org">docs</a>');
 
